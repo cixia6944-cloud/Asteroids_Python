@@ -1,7 +1,6 @@
 """Touch buttons: their layout and which fingers hold which. Needs no window."""
 
-import subprocess
-import sys
+import ast
 
 import pytest
 from conftest import ROOT
@@ -124,13 +123,35 @@ def test_clear_lets_go_of_everything():
     assert pad.held == frozenset()
 
 
+def imported_modules(name):
+    """Every module the named asteroids module imports, found by reading its source."""
+    path = ROOT / "src" / (name.replace(".", "/") + ".py")
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module)
+            # "from asteroids import x" may name a module.
+            found.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return found
+
+
 def test_the_module_does_not_need_pygame():
-    code = "import sys; sys.modules['pygame'] = None; import asteroids.touch"
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=ROOT,
-        env={"PYTHONPATH": str(ROOT / "src")},
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr
+    """It is meant to be testable without a window, so nothing it imports may reach pygame.
+    Read from the source, because starting a second Python from inside a test that has pygame's
+    audio threads running once hung CI."""
+    seen, queue = set(), ["asteroids.touch"]
+    while queue:
+        name = queue.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for module in imported_modules(name):
+            assert module.split(".")[0] != "pygame", f"{name} imports {module}"
+            if (
+                module.startswith("asteroids.")
+                and (ROOT / "src" / (module.replace(".", "/") + ".py")).exists()
+            ):
+                queue.append(module)
+    assert {"asteroids.touch", "asteroids.constants"} <= seen

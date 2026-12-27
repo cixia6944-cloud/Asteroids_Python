@@ -30,6 +30,9 @@ markers = ["web: builds the web version and runs it in a browser"]
 addopts = "-m 'not web'"
 # A hung test fails with its stack trace instead of waiting for the CI job limit.
 timeout = 120
+# A watcher thread dumps every thread's stack and ends the run. The default method uses a signal,
+# which cannot interrupt a hang inside native code such as SDL.
+timeout_method = "thread"
 
 [tool.ruff]
 line-length = 100
