@@ -123,6 +123,9 @@ def test_web_build_starts_and_keeps_running(site, tmp_path):
         page.wait_for_timeout(500)
         assert page.screenshot() == left, "leaving the window did not pause the game"
 
+        # pygame renames the page to its window caption once the game runs.
+        assert page.title() == "Asteroids"
+
         # A large window must not stretch the art past the limit set in the page template.
         page.set_viewport_size({"width": 1920, "height": 1080})
         page.wait_for_timeout(500)

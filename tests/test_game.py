@@ -52,6 +52,10 @@ def start(game):
     game.handle_mouseclick((WIDTH / 2, HEIGHT / 2))
 
 
+def test_window_is_titled_with_the_game_name(game):
+    assert pygame.display.get_caption()[0] == "Asteroids"
+
+
 def test_click_on_splash_starts_the_game(game):
     game.handle_mouseclick((0, 0))
     assert game.state is State.TITLE

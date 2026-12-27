@@ -73,6 +73,8 @@ class AsteroidsGame:
         self.invincible = False
         self.muted = False
         self.screen: Surface = pygame.display.set_mode((WIDTH, HEIGHT), 0, 32)
+        # On the web this becomes the browser tab's title. Without it, it says "pygame window".
+        pygame.display.set_caption(GAME_TITLE.title())
         self.assets = load_assets()
         self.clock = pygame.time.Clock()
         self.font = pygame.font.Font(self.assets.font_path, 18)
