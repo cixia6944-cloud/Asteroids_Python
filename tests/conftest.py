@@ -2,18 +2,43 @@
 
 import os
 import random
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pygame
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+# Where the web version is published: link previews need absolute addresses.
+SITE = "https://deuvarney.github.io/Asteroids_Python/"
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 from asteroids.game import AsteroidsGame
 from asteroids.scores import FileStorage, Scoreboard
+
+
+class Head(HTMLParser):
+    """The <link> and <meta> tags of a web page."""
+
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.meta = {}
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "link":
+            self.links.append(attrs)
+        elif tag == "meta":
+            self.meta[attrs.get("name") or attrs.get("property")] = attrs.get("content")
+
+
+def read_head(path):
+    head = Head()
+    head.feed(Path(path).read_text())
+    return head
 
 
 @pytest.fixture

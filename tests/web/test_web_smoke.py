@@ -11,10 +11,11 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 
 import pygame
 import pytest
-from conftest import ROOT
+from conftest import ROOT, SITE, read_head
 
 from asteroids.constants import HEIGHT, WIDTH
 from asteroids.scores import STORAGE_KEY
@@ -56,6 +57,18 @@ def wait_until(page, condition, seconds, action=None):
             action()
         page.wait_for_timeout(250)
     return False
+
+
+def test_built_page_serves_its_icons_and_link_preview(site):
+    """Nothing the page declares may be missing from the build, or the tab shows a blank icon."""
+    head = read_head(ROOT / "src" / "build" / "web" / "index.html")
+    icons = [link["href"] for link in head.links if "icon" in link.get("rel", "")]
+    assert len(icons) == 3
+    paths = [*icons, head.meta["og:image"].removeprefix(SITE)]
+    for path in paths:
+        with urllib.request.urlopen(site + path) as response:
+            assert response.status == 200, path
+            assert len(response.read()) > 100, path
 
 
 def test_web_build_starts_and_keeps_running(site, tmp_path):

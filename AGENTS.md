@@ -15,7 +15,7 @@ uv run python src/main.py --level 4      # developer mode, starting at level 4
 uv run ruff check . && uv run ruff format .
 uv run pytest                            # unit and end-to-end tests, headless
 uv run --group web pytest -m web         # web smoke test, needs network
-uv run python tools/generate_ships.py    # redraw ships, favicon and docs/ships.png
+uv run python tools/generate_ships.py    # redraw ships, site icons, link preview and docs/ships.png
 
 # web build, output in src/build/web
 uv run python -m pygbag --title Asteroids --template web/index.tmpl --icon web/favicon.png --build src/main.py
@@ -39,7 +39,7 @@ Before committing, run Ruff and the tests. Run the web test after changing the m
 | `src/asteroids/constants.py` | Tuning values and type aliases |
 | `src/asteroids/utils.py` | Vector, distance and rotation helpers |
 | `src/assets/` | Images, sounds and fonts |
-| `src/static/` | Copied next to the web page (a link to the font) |
+| `src/static/` | Copied next to the web page: a link to the font, and the generated icons and link preview |
 | `tools/` | Scripts that generate art |
 | `sounds_for_later/` | Sounds for features not built yet |
 | `web/` | Page template and favicon for the web build |
@@ -73,6 +73,7 @@ From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and 
 - `src/main.py` must keep `import pygame`, which pygbag uses to decide what to load.
 - The browser runs Python 3.12. Development uses 3.13 (`.python-version`), so don't use newer syntax.
 - `web/index.tmpl` is pygbag 0.9.3's default template, restyled. Compare again when upgrading pygbag.
+- The page's description, canonical address and link preview use the GitHub Pages address, which is hard-coded in the template and in `tests/conftest.py`. Icon links must stay relative, because the site lives under `/Asteroids_Python/`. Change the icons in `tools/generate_ships.py`, not by hand.
 
 ### Other
 - The dependency is `pygame-ce`, imported as `pygame`.
