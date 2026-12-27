@@ -95,5 +95,7 @@ From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and 
 - The default branch is `dev1`.
 - Work is tracked in GitHub issues, labelled by type (`bug`, `enhancement`) and `area: *`.
 - CI (`.github/workflows/test.yml`) runs Ruff and all tests on pull requests. Dependabot opens update PRs.
+- Third-party actions are pinned to a commit SHA with the version in a comment (`tests/test_workflows.py` checks this). Dependabot updates both together.
+- `dev1` is protected: Ruff, the unit tests and the web smoke test must pass before a merge.
 - Deployment to GitHub Pages is the manually triggered `.github/workflows/pygbag.yml`, which publishes to `gh-pages`.
 - The repository is public. Only add assets whose license allows redistribution (issue #6).
