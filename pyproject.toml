@@ -28,11 +28,14 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 markers = ["web: builds the web version and runs it in a browser"]
 addopts = "-m 'not web'"
-# A hung test fails with its stack trace instead of waiting for the CI job limit.
+# Two watchdogs, because a hang can be of two kinds. pytest-timeout (a Python thread) catches a
+# test that is merely slow or waiting. It cannot run while a native call, such as SDL's, holds
+# the interpreter lock: that is what faulthandler is for. It runs in C, prints the stack of every
+# thread, and ends the run, so a stall costs two minutes instead of the CI job's whole limit.
 timeout = 120
-# A watcher thread dumps every thread's stack and ends the run. The default method uses a signal,
-# which cannot interrupt a hang inside native code such as SDL.
 timeout_method = "thread"
+faulthandler_timeout = 120
+faulthandler_exit_on_timeout = true
 
 [tool.ruff]
 line-length = 100
