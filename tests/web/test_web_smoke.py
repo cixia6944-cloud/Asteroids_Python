@@ -7,6 +7,7 @@ Needs network access (pygbag loads its runtime from a CDN). Run with:
 import functools
 import http.server
 import json
+import socket
 import subprocess
 import sys
 import threading
@@ -280,3 +281,71 @@ def test_page_has_no_accessibility_problems_and_the_game_takes_keyboard_focus(si
             "the game traps keyboard focus"
         )
         browser.close()
+
+
+RUNTIME_CACHE = "asteroids-runtime-v1"
+RUNTIME_FILES_STORED = """(async () => {
+    const cache = await caches.open("CACHE");
+    const names = (await cache.keys()).map((request) => request.url);
+    return ["main.wasm", "main.data", ".whl"].every((part) => names.some((n) => n.includes(part)));
+})()""".replace("CACHE", RUNTIME_CACHE)
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def test_the_game_starts_with_no_network_after_one_visit(site, tmp_path):
+    """Visit once online, close the browser, stop the server and break name lookups, then open the
+    same browser profile again: the page, the game and pygbag's runtime must all come from the
+    service worker's caches."""
+    port = free_port()
+    url = f"http://127.0.0.1:{port}/"
+    profile = str(tmp_path / "profile")
+    shot = tmp_path / "offline.png"
+
+    def start_when_ready(page):
+        def click_corner():
+            page.mouse.click(10, 10, delay=200)
+
+        assert wait_until(page, page.locator("#game-title").is_hidden, 60, click_corner), (
+            "the game never loaded"
+        )
+
+    with sync_api.sync_playwright() as playwright:
+        handler = functools.partial(QuietHandler, directory=str(ROOT / "src" / "build" / "web"))
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        online = playwright.chromium.launch_persistent_context(
+            profile, viewport={"width": WIDTH, "height": HEIGHT}
+        )
+        page = online.pages[0]
+        page.goto(url)
+        start_when_ready(page)
+        page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+        assert wait_until(page, lambda: page.evaluate(RUNTIME_FILES_STORED), 90), (
+            "the runtime was not stored for offline use"
+        )
+        online.close()
+        server.shutdown()
+        server.server_close()
+
+        # No server for the game's own files, and no name lookup for the runtime's host.
+        offline = playwright.chromium.launch_persistent_context(
+            profile,
+            viewport={"width": WIDTH, "height": HEIGHT},
+            args=["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+        )
+        page = offline.pages[0]
+        problems = []
+        page.on("pageerror", lambda error: problems.append(str(error)))
+        page.on("console", lambda m: problems.append(m.text) if "Traceback" in m.text else None)
+        page.goto(url)
+        start_when_ready(page)
+        assert wait_until(
+            page, lambda: near_white_pixels(page, shot, range(220, 580), range(175, 225)) > 250, 15
+        ), "the splash screen never appeared offline"
+        assert problems == []
+        offline.close()

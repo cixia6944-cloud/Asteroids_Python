@@ -15,6 +15,7 @@ A Python implementation of the classic Asteroids game, built with pygame.
 * A recharging shield from level 2
 * A high score table, saved on your computer or in your browser
 * Touch controls for phones and tablets
+* Installable from the browser, and playable offline after one visit
 * Music and sound effects
 
 Planned work is tracked in the [issues](https://github.com/deuvarney/Asteroids_Python/issues). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -58,11 +59,11 @@ The same code runs on the desktop and in the browser. Every frame the game reads
 
 ```mermaid
 flowchart LR
-    frame["Each frame"] --> events["Read key and mouse events<br/>(held_keys)"]
-    events --> advance["advance(elapsed time)"]
-    advance --> steps["update() x N<br/>one 1/60 s step each"]
+    frame["Frame"] --> events["Read input"]
+    events --> advance["advance()"]
+    advance --> steps["update() x N<br/>(1/60 s each)"]
     steps --> draw["draw()"]
-    draw --> yield["await asyncio.sleep(0)<br/>lets the browser breathe"]
+    draw --> yield["Yield to<br/>the browser"]
     yield --> frame
 ```
 
@@ -120,6 +121,9 @@ uv run python -m pygbag --title Asteroids --template web/index.tmpl --icon web/f
 ```
 
 The output is in `src/build/web`. To publish it to GitHub Pages, run the `pygbag_build` workflow from the Actions tab.
+
+### Install and offline
+The page has a web app manifest and a service worker (`src/static/sw.js`), so a browser can install it as an app. After one visit with the network on, the game starts without a connection: the worker keeps the page, the game files and, which is the part that is easy to miss, pygbag's runtime from its CDN (about 22 MB, the Python interpreter compiled to WebAssembly). The page and game files are fetched from the network first, so a new deploy reaches players the next time they are online. The browser test visits once, takes the network away and starts the game again.
 
 ## Credits
 * Ship designs other than `classic` are original to this project, drawn by [tools/generate_ships.py](tools/generate_ships.py)
