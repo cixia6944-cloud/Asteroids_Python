@@ -2,7 +2,12 @@ name: pygbag_build
 on: [workflow_dispatch]
 
 permissions:
-  contents: write
+  contents: read
+
+# Never cancel a deploy part way through.
+concurrency:
+  group: pygbag-deploy
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -12,6 +17,8 @@ jobs:
     name: Build for Emscripten pygbag runtime
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # push to gh-pages
 
     steps:
     - uses: actions/checkout@v7
