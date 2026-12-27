@@ -50,6 +50,7 @@ from asteroids.entities.asteroid import Asteroid
 from asteroids.entities.ship import Ship
 from asteroids.entities.sprite import Sprite
 from asteroids.levels import BREAKS_INTO, LARGE, SIZES, AsteroidSize, level
+from asteroids.motion import prefers_reduced_motion
 from asteroids.scores import INITIALS_LENGTH, Entry, Scoreboard, default_storage
 from asteroids.settings import (
     ROWS,
@@ -116,6 +117,8 @@ class AsteroidsGame:
         self.splash_rect.center = (WIDTH // 2, HEIGHT // 2)
         # The touch controls appear on a touch screen, or after the first touch anywhere else.
         self.touch_enabled = self.dev.touch or is_touch_device()
+        # Decorative pulsing and blinking hold still when the system asks for less motion.
+        self.reduce_motion = prefers_reduced_motion()
         self.pad = TouchPad()
         self.button_images = make_button_images(self.pad.buttons)
         # Where each finger that went down outside the play controls started, to tell taps apart.
@@ -826,7 +829,7 @@ class AsteroidsGame:
     def draw_extra_life(self):
         """The cue for a life just earned. It blinks for the first moments, then stays steady."""
         fresh = EXTRA_LIFE_CUE_STEPS - self.extra_life_steps < 40
-        if fresh and (self.extra_life_steps // 6) % 2:
+        if fresh and not self.reduce_motion and (self.extra_life_steps // 6) % 2:
             return
         self.draw_centered(self.label_font, "EXTRA LIFE", 70, HIGHLIGHT)
 
@@ -881,7 +884,7 @@ class AsteroidsGame:
         # The prompt breathes slowly to draw the eye.
         words = START_PROMPT_TOUCH if self.touch_enabled else START_PROMPT
         prompt = self.label_font.render(words, True, TITLE_COLOR)
-        prompt.set_alpha(175 + int(80 * math.sin(self.time / 20)))
+        prompt.set_alpha(255 if self.reduce_motion else 175 + int(80 * math.sin(self.time / 20)))
         self.screen.blit(prompt, prompt.get_rect(center=(WIDTH // 2, middle + 100)))
 
     def draw_game_over(self):
