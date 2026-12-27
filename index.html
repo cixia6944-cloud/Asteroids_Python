@@ -182,8 +182,7 @@ function show_infobox() {
     <title>Asteroids</title>
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="viewport" content="height=device-height, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes"/>
 
@@ -328,6 +327,16 @@ function show_infobox() {
                 radial-gradient(ellipse at center, #1a2350 0%, #090d22 55%, #02030a 100%);
         }
 
+        /* Read by screen readers, not shown. */
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
         .topright{
            position:absolute;
            top:0px;
@@ -385,11 +394,19 @@ function show_infobox() {
 
 
 
+    <noscript>Asteroids needs JavaScript to run in the browser.</noscript>
+
     <canvas class="emscripten" id="canvas"
 width="1px"
 height="1px"
+    role="application" aria-label="Asteroids game" aria-describedby="controls"
     oncontextmenu="event.preventDefault()" tabindex=1>
     </canvas>
+    <p id="controls" class="sr-only">
+        Controls: left and right arrows turn the ship, up arrow thrusts, space fires,
+        hold down arrow for the shield from level 2, P or Escape pauses, M turns the sound on or off.
+        The game is played on the screen and has no spoken or text version.
+    </p>
 
     <canvas class="emscripten" id="canvas3d"
 width="1280px"
