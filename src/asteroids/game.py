@@ -224,6 +224,8 @@ class AsteroidsGame:
 
     def type_initials(self, key: int):
         entry = self.new_entry
+        if entry is None:
+            return
         if key in ENTER_KEYS:
             self.confirm_initials()
         elif key == pygame.K_BACKSPACE:
@@ -656,7 +658,7 @@ class AsteroidsGame:
             y += 40
             self.draw_centered(self.font, line, y, WHITE)
 
-    def draw_sprite_group(self, group: set[Sprite]):
+    def draw_sprite_group[S: Sprite](self, group: set[S]):
         for sprite in group:
             image, position = sprite.draw()
             if sprite.wraps:
@@ -672,7 +674,7 @@ class AsteroidsGame:
                 if -width < x < WIDTH and -height < y < HEIGHT:
                     self.screen.blit(image, (x, y))
 
-    def update_sprite_group(self, group: set[Sprite]):
+    def update_sprite_group[S: Sprite](self, group: set[S]):
         for sprite in group.copy():
             if sprite.update():
                 group.discard(sprite)

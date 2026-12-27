@@ -13,6 +13,7 @@ uv sync                                  # create .venv from uv.lock
 uv run python src/main.py                # desktop game
 uv run python src/main.py --level 4      # developer mode, starting at level 4
 uv run ruff check . && uv run ruff format .
+uv run ty check                          # types
 uv run pytest                            # unit and end-to-end tests, headless
 uv run --group web pytest -m web         # web smoke test, needs network
 uv run python tools/generate_ships.py    # redraw ships, site icons, link preview and docs/ships.png
@@ -21,7 +22,7 @@ uv run python tools/generate_ships.py    # redraw ships, site icons, link previe
 uv run python -m pygbag --title Asteroids --template web/index.tmpl --icon web/favicon.png --build src/main.py
 ```
 
-Before committing, run Ruff and the tests. Run the web test after changing the main loop, the page template, or using a pygame feature for the first time. Its first run needs `uv run --group web playwright install chromium`.
+Before committing, run Ruff, `ty` and the tests. Run the web test after changing the main loop, the page template, or using a pygame feature for the first time. Its first run needs `uv run --group web playwright install chromium`.
 
 ## Layout
 

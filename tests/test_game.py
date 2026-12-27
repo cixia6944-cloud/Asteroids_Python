@@ -52,6 +52,12 @@ def start(game):
     game.handle_mouseclick((WIDTH / 2, HEIGHT / 2))
 
 
+def test_typing_initials_with_no_new_score_does_nothing(game):
+    game.new_entry = None
+    game.type_initials(pygame.K_a)
+    assert game.new_entry is None
+
+
 def test_window_is_titled_with_the_game_name(game):
     assert pygame.display.get_caption()[0] == "Asteroids"
 

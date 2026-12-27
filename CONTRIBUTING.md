@@ -21,6 +21,7 @@ The [README](README.md) explains how the game is built, and [AGENTS.md](AGENTS.m
 3. Run the checks CI will run:
    ```sh
    uv run ruff check . && uv run ruff format --check .
+   uv run ty check
    uv run pytest
    ```
    If you changed the main loop, the page template or used a pygame feature for the first time, also run the browser test (`uv run --group web pytest -m web`, after `uv run --group web playwright install chromium`).

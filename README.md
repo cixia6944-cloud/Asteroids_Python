@@ -95,6 +95,7 @@ On the web, add `?level=4` to the page address. On the title screen Up and Down 
 ## Tests
 ```sh
 uv run ruff check . && uv run ruff format --check .
+uv run ty check                      # types
 uv run pytest                        # unit and end-to-end tests
 uv run --group web pytest -m web     # builds the web version and plays it in a headless browser
 ```
