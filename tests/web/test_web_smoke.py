@@ -15,6 +15,7 @@ import urllib.request
 
 import pygame
 import pytest
+from axe_playwright_python.sync_playwright import Axe
 from conftest import ROOT, SITE, read_head
 
 from asteroids.constants import HEIGHT, WIDTH
@@ -239,4 +240,43 @@ def test_touch_controls_work_in_a_phone_browser(site, tmp_path):
         assert pygame.image.tobytes(phone.look(tmp_path / "resumed2.png"), "RGB") != (
             pygame.image.tobytes(after, "RGB")
         ), "tapping the paused game did not resume it"
+        browser.close()
+
+
+# pygbag puts a measuring element far off the screen to size its text. It isn't ours to change.
+AXE_CONTEXT = {"exclude": [["div[style*='-50000px']"]]}
+
+
+def accessibility_problems(page):
+    results = Axe().run(page, context=AXE_CONTEXT)
+    return [
+        f"[{v['impact']}] {v['id']}: {v['help']} -> {[n['html'][:80] for n in v['nodes']]}"
+        for v in results.response["violations"]
+    ]
+
+
+def test_page_has_no_accessibility_problems_and_the_game_takes_keyboard_focus(site):
+    """An automated scan while loading and while running, then the keyboard. It cannot replace a
+    pass with a screen reader, which needs a person."""
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        page.goto(site)
+        page.locator("#game-title").wait_for(state="visible")
+        assert accessibility_problems(page) == [], "while loading"
+
+        def click_corner():
+            page.mouse.click(10, 10, delay=200)
+
+        assert wait_until(page, page.locator("#game-title").is_hidden, 45, click_corner)
+        page.wait_for_timeout(1000)
+        assert accessibility_problems(page) == [], "while running"
+
+        # Tab must reach the game and, on the next press, leave it again.
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.id") == "canvas", "Tab did not reach the game"
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.id") != "canvas", (
+            "the game traps keyboard focus"
+        )
         browser.close()
