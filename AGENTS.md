@@ -39,7 +39,8 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 | `src/asteroids/entities/` | `Sprite` base class, `Ship` and `Asteroid` |
 | `src/asteroids/assets.py` | `load_assets()`: images, sounds and font path |
 | `src/asteroids/scores.py` | High score table, and the storage classes: a file on desktop, `localStorage` on web, memory for tests |
-| `src/asteroids/settings.py` | Player settings (sound: on/off, music and effects volume), saved as JSON; no pygame |
+| `src/asteroids/settings.py` | Player settings (sound on/off, music and effects volume), saved as JSON; no pygame |
+| `src/asteroids/settings_view.py` | The settings screen's layout (used for drawing and for clicks) and drawing |
 | `src/asteroids/constants.py` | Tuning values and type aliases |
 | `src/asteroids/utils.py` | Vector, distance and rotation helpers |
 | `src/assets/` | Images, sounds and fonts |
@@ -70,6 +71,12 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 - Menus use taps: `handle_mouseclick()` serves both clicks and taps. A finger that went down on a play button is not also a tap.
 - The controls appear on the first touch, or at the start if the browser's pointer is coarse, or with `--touch` / `?touch`. T toggles them (useful on a desktop).
 - Not built: typing high score initials by touch (a tap saves blank initials), and a mute button.
+
+### Settings screen
+- It is a layer over the title or the pause screen (`settings_open`), not a `State`, so the game underneath stays as it was: a paused game stays paused. Esc closes it, not the pause.
+- `S` opens it, on the title and pause screens only (S is also a letter for high score initials, which is checked first). A button opens it by click or tap: `settings_rect` on the title, `pause_settings_rect` on the touch pause screen.
+- Rows are `ROWS` in `settings.py`; the layout in `settings_view.py` is the one source for drawing and hit tests. Left and right step without wrapping; Enter, and a click on the Sound row, flip or go round. A test fits every value between its arrows, so check it when adding a row or a longer value.
+- Not built from #47: turn sensitivity, ship choice and clearing scores here, and a gamepad.
 
 ### Shield
 From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and costs charge instead of a life. Its numbers are in `constants.py`.

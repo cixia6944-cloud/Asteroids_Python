@@ -16,7 +16,7 @@ A Python implementation of the classic Asteroids game, built with pygame.
 * A high score table, saved on your computer or in your browser
 * Touch controls for phones and tablets
 * Installable from the browser, and playable offline after one visit
-* Music and sound effects
+* Music and sound effects, with volume settings that are remembered
 
 Planned work is tracked in the [issues](https://github.com/deuvarney/Asteroids_Python/issues). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -31,7 +31,8 @@ Planned work is tracked in the [issues](https://github.com/deuvarney/Asteroids_P
 | Shield (from level 2) | Hold Down arrow |
 | Pause / resume | P or Esc (also pauses when you leave the window) |
 | Quit to the title screen | Q while paused (the score is not saved) |
-| Sound on / off | M |
+| Sound on / off | M (remembered) |
+| Settings: sound on / off, music and effects volume | S on the title and pause screens, or click or tap Settings. Up / Down choose a row, Left / Right change it, Esc goes back |
 | Enter initials for a high score | Letters or numbers, then Enter |
 | Leave the game over screen | Click or Enter |
 

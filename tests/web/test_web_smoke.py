@@ -20,6 +20,7 @@ from conftest import ROOT, SITE, read_head
 
 from asteroids.constants import HEIGHT, WIDTH
 from asteroids.scores import STORAGE_KEY
+from asteroids.settings import SETTINGS_KEY
 from asteroids.touch import Action, layout
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -368,3 +369,35 @@ def test_the_game_starts_with_no_network_after_one_visit(site, tmp_path):
         )
         assert reply == [206, 10], f"a byte range was not answered offline: {reply}"
         offline.close()
+
+
+def test_settings_are_loaded_from_and_saved_to_the_browser(site, tmp_path):
+    """The saved mute shows on the title screen; the settings screen changes it and saves."""
+    shot = tmp_path / "screen.png"
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        saved = json.dumps({"muted": True, "music": 7, "effects": 10})
+        page.add_init_script(f"localStorage.setItem({SETTINGS_KEY!r}, {saved!r})")
+        page.goto(site)
+
+        def click_corner():
+            page.mouse.click(10, 10, delay=200)
+
+        assert wait_until(page, page.locator("#game-title").is_hidden, 45, click_corner), (
+            "the game never loaded"
+        )
+
+        def sound_off_showing():
+            # "Sound off (M)" sits in the bottom right corner while muted.
+            return near_white_pixels(page, shot, range(660, 780), range(570, 594)) > 40
+
+        assert wait_until(page, sound_off_showing, 10), "the saved mute was not loaded"
+
+        for key in ("s", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowLeft"):
+            page.keyboard.press(key, delay=150)
+        page.keyboard.press("Escape", delay=150)
+        stored = json.loads(page.evaluate(f"localStorage.getItem({SETTINGS_KEY!r})"))
+        assert stored == {"muted": False, "music": 5, "effects": 10}, stored
+        assert wait_until(page, lambda: not sound_off_showing(), 5), "unmuting did not show"
+        browser.close()

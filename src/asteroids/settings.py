@@ -16,6 +16,7 @@ SOUND = "sound"  # The on/off switch; off is the same as muting with M.
 MUSIC = "music"
 EFFECTS = "effects"
 ROWS = (SOUND, MUSIC, EFFECTS)
+LABELS = {SOUND: "Sound", MUSIC: "Music", EFFECTS: "Effects"}
 
 
 class Storage(Protocol):
@@ -44,6 +45,22 @@ class Settings:
         if name in (MUSIC, EFFECTS):
             return getattr(self, name)
         raise ValueError(f"no such setting: {name}")
+
+    def text(self, name: str) -> str:
+        """What a row says: On or Off, or the volume step."""
+        value = self.value(name)
+        if isinstance(value, bool):
+            return "On" if value else "Off"
+        return str(value)
+
+    def can_decrease(self, name: str) -> bool:
+        """Whether the left arrow does anything, so that the screen can dim it."""
+        value = self.value(name)
+        return value if isinstance(value, bool) else value > 0
+
+    def can_increase(self, name: str) -> bool:
+        value = self.value(name)
+        return not value if isinstance(value, bool) else value < MAX_VOLUME
 
     def adjust(self, name: str, step: int, wrap: bool = False) -> None:
         """Change one setting. Left and right (step -1, +1) stop at the ends; Enter and clicks
