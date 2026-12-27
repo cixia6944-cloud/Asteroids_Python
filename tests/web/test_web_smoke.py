@@ -15,7 +15,6 @@ import urllib.request
 
 import pygame
 import pytest
-from axe_playwright_python.sync_playwright import Axe
 from conftest import ROOT, SITE, read_head
 
 from asteroids.constants import HEIGHT, WIDTH
@@ -23,6 +22,7 @@ from asteroids.scores import STORAGE_KEY
 from asteroids.touch import Action, layout
 
 sync_api = pytest.importorskip("playwright.sync_api")
+axe = pytest.importorskip("axe_playwright_python.sync_playwright")
 pytestmark = pytest.mark.web
 
 
@@ -248,7 +248,7 @@ AXE_CONTEXT = {"exclude": [["div[style*='-50000px']"]]}
 
 
 def accessibility_problems(page):
-    results = Axe().run(page, context=AXE_CONTEXT)
+    results = axe.Axe().run(page, context=AXE_CONTEXT)
     return [
         f"[{v['impact']}] {v['id']}: {v['help']} -> {[n['html'][:80] for n in v['nodes']]}"
         for v in results.response["violations"]
