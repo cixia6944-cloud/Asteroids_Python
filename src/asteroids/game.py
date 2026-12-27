@@ -48,6 +48,7 @@ from asteroids.entities.ship import Ship
 from asteroids.entities.sprite import Sprite
 from asteroids.levels import BREAKS_INTO, LARGE, SIZES, AsteroidSize, level
 from asteroids.scores import INITIALS_LENGTH, Entry, Scoreboard, default_storage
+from asteroids.settings import SETTINGS_KEY, SOUND, Settings, Storage, load_settings, save_settings
 from asteroids.touch import Action, TouchPad, is_touch_device
 from asteroids.touch_view import make_button_images
 from asteroids.utils import dist, wrapped_dist
@@ -78,12 +79,16 @@ class State(Enum):
 
 
 class AsteroidsGame:
-    def __init__(self, scoreboard: Scoreboard | None = None, dev: DevOptions | None = None):
+    def __init__(
+        self,
+        scoreboard: Scoreboard | None = None,
+        dev: DevOptions | None = None,
+        settings_storage: Storage | None = None,
+    ):
         pygame.init()
         self.dev = dev or DevOptions()
         self.first_level = self.dev.start_level
         self.invincible = False
-        self.muted = False
         self.screen: Surface = pygame.display.set_mode((WIDTH, HEIGHT), 0, 32)
         # On the web this becomes the browser tab's title. Without it, it says "pygame window".
         pygame.display.set_caption(GAME_TITLE.title())
@@ -123,6 +128,9 @@ class AsteroidsGame:
         self.unsimulated_ms = 0.0
 
         pygame.mixer.music.load(self.assets.soundtrack_path)
+        self.settings_storage = settings_storage or default_storage(SETTINGS_KEY)
+        self.settings: Settings = load_settings(self.settings_storage)
+        self.apply_settings()
         self.scoreboard = scoreboard or Scoreboard(default_storage())
         # The high score just set, while its initials are being typed.
         self.new_entry: Entry | None = None
@@ -303,9 +311,21 @@ class AsteroidsGame:
         self.pad.clear()
         self.taps.clear()
 
+    @property
+    def muted(self) -> bool:
+        return self.settings.muted
+
+    def apply_settings(self):
+        """Hand the settings to the things they change. Call after every change."""
+        self.assets.set_volumes(self.settings.music_volume, self.settings.effects_volume)
+
+    def change_setting(self, name: str, step: int, wrap: bool = False):
+        self.settings.adjust(name, step, wrap)
+        self.apply_settings()
+        save_settings(self.settings_storage, self.settings)
+
     def toggle_mute(self):
-        self.muted = not self.muted
-        self.assets.set_muted(self.muted)
+        self.change_setting(SOUND, 1, wrap=True)
 
     def handle_focus_lost(self):
         """Pause when the window is left, so nothing happens while nobody is watching."""

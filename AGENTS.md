@@ -38,7 +38,8 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 | `src/asteroids/touch_view.py` | Draws the touch buttons |
 | `src/asteroids/entities/` | `Sprite` base class, `Ship` and `Asteroid` |
 | `src/asteroids/assets.py` | `load_assets()`: images, sounds and font path |
-| `src/asteroids/scores.py` | High score table: a file on desktop, `localStorage` on web |
+| `src/asteroids/scores.py` | High score table, and the storage classes: a file on desktop, `localStorage` on web, memory for tests |
+| `src/asteroids/settings.py` | Player settings (sound: on/off, music and effects volume), saved as JSON; no pygame |
 | `src/asteroids/constants.py` | Tuning values and type aliases |
 | `src/asteroids/utils.py` | Vector, distance and rotation helpers |
 | `src/assets/` | Images, sounds and fonts |
@@ -94,6 +95,8 @@ From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and 
 - `load_assets()` needs the display mode set first. `AsteroidsGame` does both.
 - Tests must not touch the player's high scores: use the `game` fixture, which stores them in a temporary folder.
 - If scoring rules change, bump `STORAGE_KEY` in `scores.py`.
+- A new setting is a field in `Settings`, an id in `ROWS` and a branch in `adjust()`; saving and loading follow. Apply it in `AsteroidsGame.apply_settings()`, the one place that hands settings to the sound, and change it through `change_setting()`, which also saves. Loading ignores anything missing or invalid, so an old save never breaks. If a field changes meaning, bump `SETTINGS_KEY`.
+- The tests replace `default_storage` with a memory store (`tests/conftest.py`), so they never read or write the player's real files; a game built in a test still needs the `game` fixture or its own stores.
 
 ## Conventions
 

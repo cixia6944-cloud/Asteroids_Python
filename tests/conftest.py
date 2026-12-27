@@ -16,7 +16,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 from asteroids.game import AsteroidsGame
-from asteroids.scores import FileStorage, Scoreboard
+from asteroids.scores import FileStorage, MemoryStorage, Scoreboard
 
 
 class Head(HTMLParser):
@@ -39,6 +39,12 @@ def read_head(path):
     head = Head()
     head.feed(Path(path).read_text())
     return head
+
+
+@pytest.fixture(autouse=True)
+def no_real_settings(monkeypatch):
+    """A game made without a store of its own would read and write the player's real files."""
+    monkeypatch.setattr("asteroids.game.default_storage", lambda key=None: MemoryStorage())
 
 
 @pytest.fixture
