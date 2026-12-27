@@ -39,4 +39,12 @@ jobs:
     - uses: actions/checkout@v7
     - uses: astral-sh/setup-uv@v10.4.2
     - run: uv run --locked --group web playwright install --with-deps chromium
-    - run: uv run --locked --group web pytest -m web
+    # The game's runtime is loaded from pygbag's CDN, so a network hiccup can fail this
+    # step without anything being wrong with the code. A real failure fails both tries.
+    - name: Web smoke test, tried twice
+      run: |
+        for attempt in 1 2; do
+          uv run --locked --group web pytest -m web && exit 0
+          echo "::warning::Web smoke test failed on attempt $attempt"
+        done
+        exit 1

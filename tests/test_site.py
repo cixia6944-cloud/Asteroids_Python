@@ -69,3 +69,13 @@ def test_banner_has_no_template_placeholders():
     text = (ROOT / "web" / "index.tmpl").read_text()
     assert "cookiecutter.authors" not in text
     assert "cookiecutter.spdx" not in text
+
+
+def test_page_has_one_viewport_and_describes_its_canvas():
+    text = (ROOT / "web" / "index.tmpl").read_text()
+    assert text.count('name="viewport"') == 1, "a second viewport tag can override the first"
+    canvas = text[text.index('id="canvas"') :].split(">")[0]
+    assert 'aria-label="Asteroids game"' in canvas
+    assert 'aria-describedby="controls"' in canvas
+    assert 'id="controls"' in text
+    assert "<noscript>" in text

@@ -56,7 +56,7 @@ flowchart LR
     yield --> frame
 ```
 
-For the web, [pygbag](https://pygame-web.github.io/) packs `src/` and runs it in the browser with Python compiled to WebAssembly. A manually started workflow tests the code, builds it and publishes it to GitHub Pages.
+For the web, [pygbag](https://pygame-web.github.io/) packs `src/` and runs it in the browser with Python compiled to WebAssembly. A manually started workflow tests the code, builds it and publishes it to GitHub Pages. The browser runtime itself is loaded from pygbag's CDN, so the web version, and the web test in CI, need the internet (CI runs that test twice before failing).
 
 ```mermaid
 flowchart LR
