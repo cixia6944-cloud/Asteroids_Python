@@ -233,6 +233,21 @@ def touch_icon(size=180):
     return result
 
 
+def app_icon(size, maskable):
+    """The installed app's icon. A maskable one is the picture on a full square, because the phone
+    cuts it to a circle or rounded square, and keeps the ship well inside the middle."""
+    result = pygame.Surface((size, size), pygame.SRCALPHA)
+    if maskable:
+        result.fill(PAGE_BACKGROUND)
+        ship_size = size * 55 // 100
+    else:
+        pygame.draw.rect(result, PAGE_BACKGROUND, result.get_rect(), border_radius=size * 18 // 100)
+        ship_size = size * 68 // 100
+    ship = ship_icon(ship_size)
+    result.blit(ship, ship.get_rect(center=(size // 2, size // 2)))
+    return result
+
+
 def png_bytes(surface):
     data = io.BytesIO()
     pygame.image.save(surface, data, "icon.png")
@@ -293,6 +308,9 @@ def main():
     pygame.image.save(ship_icon(64), FAVICON)
     (STATIC / "favicon.ico").write_bytes(ico_bytes([16, 32, 48]))
     pygame.image.save(touch_icon(), STATIC / "apple-touch-icon.png")
+    pygame.image.save(app_icon(192, maskable=False), STATIC / "icon-192.png")
+    pygame.image.save(app_icon(512, maskable=False), STATIC / "icon-512.png")
+    pygame.image.save(app_icon(512, maskable=True), STATIC / "icon-maskable-512.png")
     pygame.image.save(link_preview(), STATIC / "link-preview.png")
     pygame.image.save(preview(), PREVIEW)
 
