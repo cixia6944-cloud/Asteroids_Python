@@ -3,6 +3,8 @@ name = "asteroids"
 version = "0.1.0"
 description = "An Asteroids-style arcade game built with pygame"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 # 3.12 is the Python version pygbag uses in the browser.
 requires-python = ">=3.12"
 dependencies = [
