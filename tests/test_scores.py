@@ -62,7 +62,9 @@ def test_a_failed_save_does_not_stop_the_game(tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("")
     board = Scoreboard(FileStorage(blocker / "scores.json"))
-    assert board.add(2).score == 2
+    entry = board.add(2)
+    assert entry is not None
+    assert entry.score == 2
 
 
 def test_browser_storage():

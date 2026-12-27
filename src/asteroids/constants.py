@@ -1,7 +1,7 @@
 WIDTH = 800
 HEIGHT = 600
 
-COORDINATE = list[int]
+COORDINATE = list[float]
 VELOCITY = list[float]
 SIZE = COORDINATE
 

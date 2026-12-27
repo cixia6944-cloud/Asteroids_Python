@@ -25,7 +25,7 @@ pytestmark = pytest.mark.web
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *args):
+    def log_message(self, format, *args):
         pass
 
 
@@ -130,5 +130,6 @@ def test_web_build_starts_and_keeps_running(site, tmp_path):
         page.set_viewport_size({"width": 1920, "height": 1080})
         page.wait_for_timeout(500)
         box = page.locator("#canvas").bounding_box()
+        assert box is not None
         assert (box["width"], box["height"]) == (960, 720)
         browser.close()

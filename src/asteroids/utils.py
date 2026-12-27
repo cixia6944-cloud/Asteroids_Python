@@ -1,13 +1,16 @@
 import math
+from collections.abc import Sequence
 
 from pygame import transform
 
-from asteroids.constants import COORDINATE, HEIGHT, WIDTH
+from asteroids.constants import HEIGHT, WIDTH
 
 # helper functions to handle 2d transformations
 
 
-def angle_to_vector(angle: int, radius_offset: int = 1, starting_position: COORDINATE = (0, 0)):
+def angle_to_vector(
+    angle: float, radius_offset: float = 1, starting_position: Sequence[float] = (0, 0)
+):
     """
     Converts an angle in degrees to a 2D unit vector.
 

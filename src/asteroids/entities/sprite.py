@@ -59,7 +59,7 @@ class Sprite:
         pos: COORDINATE,
         vel: VELOCITY,
         ang: int,
-        ang_vel: int,
+        ang_vel: float,
         image: Surface,
         info: ImageInfo,
         sound: mixer.Sound | None = None,
