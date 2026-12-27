@@ -1,7 +1,11 @@
 # Asteroids Game
 A Python implementation of the classic Asteroids game, built with pygame.
 
+[![Tests](https://github.com/deuvarney/Asteroids_Python/actions/workflows/test.yml/badge.svg?branch=dev1)](https://github.com/deuvarney/Asteroids_Python/actions/workflows/test.yml)
+
 [Play it in your browser](https://deuvarney.github.io/Asteroids_Python)
+
+<img src="docs/screenshot-title.jpg" width="49%" alt="The title screen, where you choose a ship"> <img src="docs/screenshot-play.jpg" width="49%" alt="Level 1, with the ship among drifting asteroids">
 
 ## Features
 * A ship that rotates, thrusts and drifts, in [six designs](docs/ships.png)
@@ -38,6 +42,37 @@ Destroy every asteroid to clear a level. From level 4 large ones break into two 
 | Medium asteroid | 20 |
 | Small asteroid | 40 |
 | Clearing a level | 100 x level number |
+
+## How it works
+The same code runs on the desktop and in the browser. Every frame the game reads input, works out how much time has passed and runs that many fixed steps of 1/60 of a second. Drawing happens once at the end, so the speed of the game never depends on the speed of the screen.
+
+```mermaid
+flowchart LR
+    frame["Each frame"] --> events["Read key and mouse events<br/>(held_keys)"]
+    events --> advance["advance(elapsed time)"]
+    advance --> steps["update() x N<br/>one 1/60 s step each"]
+    steps --> draw["draw()"]
+    draw --> yield["await asyncio.sleep(0)<br/>lets the browser breathe"]
+    yield --> frame
+```
+
+For the web, [pygbag](https://pygame-web.github.io/) packs `src/` and runs it in the browser with Python compiled to WebAssembly. A manually started workflow tests the code, builds it and publishes it to GitHub Pages.
+
+```mermaid
+flowchart LR
+    src["src/ + web/index.tmpl"] --> pygbag["pygbag --build"]
+    pygbag --> site["src/build/web"]
+    site --> pages["gh-pages branch<br/>(GitHub Pages)"]
+    tests["Ruff + tests +<br/>browser smoke test"] -. "must pass first" .-> pygbag
+```
+
+### Why it's built this way
+* **Fixed steps, not frame time.** Movement, friction and timers are counted in steps, so the game plays the same on a 144 Hz monitor as on a slow phone, and tests can step it exactly.
+* **Held keys are read every step.** Turning and thrust come from which keys are down now, not from key events, so a missed "key up" in the browser can't leave the ship spinning.
+* **pygame-ce with pygbag.** One code base for the desktop and the web, with no server to run. The price is that parts of pygame are missing in the browser (for example `pygame.time.set_timer`), so the game avoids them.
+* **uv.** The Python version and every dependency are pinned in `uv.lock`, so `uv run` works on a fresh clone and CI installs the same versions.
+* **High scores stay on your device:** a file on the desktop and `localStorage` in the browser.
+* **Only freely redistributable sounds.** The repository is public, so the sounds are public domain.
 
 ## Running locally
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It installs the right Python version and the dependencies into a local `.venv`.
