@@ -284,10 +284,16 @@ def test_page_has_no_accessibility_problems_and_the_game_takes_keyboard_focus(si
 
 
 RUNTIME_CACHE = "asteroids-runtime-v1"
+# Every file the page took from pygbag's CDN must be stored, not just the big ones: a small one left
+# out (the sound check, for example) stops the game from starting offline.
+# browserfs.min.js is skipped because pygbag's template asks for a wrong address (a 404, online too).
 RUNTIME_FILES_STORED = """(async () => {
     const cache = await caches.open("CACHE");
-    const names = (await cache.keys()).map((request) => request.url);
-    return ["main.wasm", "main.data", ".whl"].every((part) => names.some((n) => n.includes(part)));
+    const stored = (await cache.keys()).map((request) => request.url);
+    const wanted = performance.getEntriesByType("resource").map((e) => e.name)
+        .filter((n) => new URL(n).hostname === "pygame-web.github.io" && !n.includes("browserfs"));
+    return wanted.length > 10 && wanted.every((n) => stored.includes(n))
+        && ["main.wasm", "main.data", ".whl"].every((part) => stored.some((n) => n.includes(part)));
 })()""".replace("CACHE", RUNTIME_CACHE)
 
 
@@ -348,4 +354,17 @@ def test_the_game_starts_with_no_network_after_one_visit(site, tmp_path):
             page, lambda: near_white_pixels(page, shot, range(220, 580), range(175, 225)) > 250, 15
         ), "the splash screen never appeared offline"
         assert problems == []
+        # pygbag checks that sound may play by asking for part of a file; with no answer it waits
+        # for a "user action" forever. Ranges must come from the stored copy (not the browser's own
+        # HTTP cache, which can answer a plain visit and hide the problem).
+        reply = page.evaluate(
+            """(async () => {
+                const entry = performance.getEntriesByType("resource")
+                    .find((e) => e.name.endsWith("/empty.ogg"));
+                if (!entry) return null;
+                const r = await fetch(entry.name, { headers: { Range: "bytes=0-9" }, cache: "no-store" });
+                return [r.status, (await r.arrayBuffer()).byteLength];
+            })()"""
+        )
+        assert reply == [206, 10], f"a byte range was not answered offline: {reply}"
         offline.close()
