@@ -15,6 +15,8 @@ from asteroids.constants import (
     ASTEROID_SPAWN_MIN_DISTANCE,
     BLINK_STEPS,
     DEBRIS_SCROLL_SPEED,
+    EXTRA_LIFE_CUE_STEPS,
+    EXTRA_LIFE_EVERY,
     FPS,
     GAME_TITLE,
     HEIGHT,
@@ -162,6 +164,8 @@ class AsteroidsGame:
         """Put the ship, sprites and counters back to how a new game starts."""
         self.score = INITIAL_SCORE
         self.lives = INITIAL_LIVES
+        self.next_extra_life = EXTRA_LIFE_EVERY  # The score that earns the next one.
+        self.extra_life_steps = 0  # While above 0, the cue is on screen.
         self.level = level(1)
         self.sync_shield_button()
         self.banner_steps = 0
@@ -563,6 +567,8 @@ class AsteroidsGame:
             self.update_play()
 
     def update_play(self):
+        if self.extra_life_steps:
+            self.extra_life_steps -= 1
         self.apply_controls()
         self.my_ship.update()
 
@@ -643,7 +649,16 @@ class AsteroidsGame:
                 self.missile_group.discard(missile)
                 self.explode(rock)
                 self.break_asteroid(rock)
-                self.score += rock.size.points
+                self.award(rock.size.points)
+
+    def award(self, points: int):
+        """Add to the score, and give a life for each multiple of EXTRA_LIFE_EVERY passed."""
+        self.score += points
+        while self.score >= self.next_extra_life:
+            self.next_extra_life += EXTRA_LIFE_EVERY
+            self.lives += 1
+            self.extra_life_steps = EXTRA_LIFE_CUE_STEPS
+            self.play("high_score")
 
     def update_level(self):
         # Asteroids are spawned from a step count, as pygame's timers don't work in the browser.
@@ -654,7 +669,7 @@ class AsteroidsGame:
                 self.invulnerable_steps = INVULNERABLE_STEPS
         elif not self.rock_group:
             bonus = self.level.bonus
-            self.score += bonus
+            self.award(bonus)
             self.start_level(self.level.number + 1, bonus)
 
     def first_collision(self, group: set, other: Sprite):
@@ -698,6 +713,8 @@ class AsteroidsGame:
 
         if self.state is State.PLAYING and self.banner_steps:
             self.draw_banner()
+        if self.state is State.PLAYING and self.extra_life_steps:
+            self.draw_extra_life()
 
         if self.settings_open:
             self.draw_settings()
@@ -805,6 +822,13 @@ class AsteroidsGame:
             text = self.small_font.render("Sound off (M)", True, WHITE)
             corner = (right, HEIGHT - HUD_MARGIN_Y)
             self.screen.blit(text, text.get_rect(bottomright=corner))
+
+    def draw_extra_life(self):
+        """The cue for a life just earned. It blinks for the first moments, then stays steady."""
+        fresh = EXTRA_LIFE_CUE_STEPS - self.extra_life_steps < 40
+        if fresh and (self.extra_life_steps // 6) % 2:
+            return
+        self.draw_centered(self.label_font, "EXTRA LIFE", 70, HIGHLIGHT)
 
     def draw_banner(self):
         number = self.level.number
