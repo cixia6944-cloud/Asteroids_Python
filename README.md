@@ -80,3 +80,6 @@ The output is in `src/build/web`. To publish it to GitHub Pages, run the `pygbag
 * Font: Audiowide, under the [SIL Open Font License](src/assets/fonts/Audiowide-OFL.txt)
 * Other art by Kim Lathrop, free to reuse in non-commercial projects with credit
 * Sounds and music by Kenney, rubberduck and yd, public domain (CC0): [sound credits](src/assets/sound/CREDITS.md)
+
+## License
+The source code is under the [MIT License](LICENSE). The art, font and sounds in `src/assets` are not covered by it and keep the terms listed under Credits. In particular, the art by Kim Lathrop is free for non-commercial use only, so check those terms before reusing the game as a whole.
