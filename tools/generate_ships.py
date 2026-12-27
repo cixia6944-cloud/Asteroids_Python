@@ -3,10 +3,15 @@ Draw the ship sprites: two 90x90 frames side by side (idle, thrusting), facing r
 
     uv run python tools/generate_ships.py
 
-Also writes the browser tab icon and a preview of every ship, docs/ships.png.
+Also writes the browser tab icon, the other site icons and the link preview image
+(src/static), and a preview of every ship, docs/ships.png.
 These designs are original to this project. classic.png is not generated here.
 """
 
+import io
+import math
+import random
+import struct
 from pathlib import Path
 
 import pygame
@@ -17,6 +22,8 @@ SCALE = 8
 ROOT = Path(__file__).resolve().parent.parent
 SHIPS = ROOT / "src" / "assets" / "images" / "ships"
 FAVICON = ROOT / "web" / "favicon.png"
+# Copied next to the web page by pygbag.
+STATIC = ROOT / "src" / "static"
 PREVIEW = ROOT / "docs" / "ships.png"
 FONT = ROOT / "src" / "assets" / "fonts" / "Audiowide-Regular.ttf"
 
@@ -168,13 +175,13 @@ DESIGNS = {
 }
 
 
-def frame(name, thrusting):
+def frame(name, thrusting, size=SIZE):
     draw, nozzles, flame_color = DESIGNS[name]
     surface = pygame.Surface((SIZE * SCALE, SIZE * SCALE), pygame.SRCALPHA)
     if thrusting:
         flames(surface, nozzles, flame_color)
     draw(surface)
-    return pygame.transform.smoothscale(surface, (SIZE, SIZE))
+    return pygame.transform.smoothscale(surface, (size, size))
 
 
 def sheet(name):
@@ -200,12 +207,93 @@ def preview():
     return result
 
 
+PAGE_BACKGROUND = (10, 12, 30)
+TITLE = "ASTEROIDS"
+TAGLINE = "Blast the rocks. Play in your browser."
+
+
+def ship_icon(size):
+    """The idle ship, pointing up, filling a square of the given size."""
+    ship = pygame.transform.rotate(frame("arrow", thrusting=False, size=720), 90)
+    ship = ship.subsurface(ship.get_bounding_rect()).copy()
+    scale = size / max(ship.get_size())
+    width, height = (round(side * scale) for side in ship.get_size())
+    result = pygame.Surface((size, size), pygame.SRCALPHA)
+    ship = pygame.transform.smoothscale(ship, (width, height))
+    result.blit(ship, ((size - width) // 2, (size - height) // 2))
+    return result
+
+
+def touch_icon(size=180):
+    """Opaque, because iOS fills transparent areas with black."""
+    result = pygame.Surface((size, size))
+    result.fill(PAGE_BACKGROUND)
+    inner = ship_icon(size * 3 // 4)
+    result.blit(inner, inner.get_rect(center=(size // 2, size // 2)))
+    return result
+
+
+def png_bytes(surface):
+    data = io.BytesIO()
+    pygame.image.save(surface, data, "icon.png")
+    return data.getvalue()
+
+
+def ico_bytes(sizes):
+    """A .ico file holding one PNG for each size, which every current browser reads."""
+    images = [png_bytes(ship_icon(size)) for size in sizes]
+    offset = 6 + 16 * len(images)
+    head = struct.pack("<HHH", 0, 1, len(images))
+    entries = b""
+    for size, image in zip(sizes, images, strict=True):
+        entries += struct.pack("<BBBBHHII", size, size, 0, 0, 1, 32, len(image), offset)
+        offset += len(image)
+    return head + entries + b"".join(images)
+
+
+def rock(center, radius, seed):
+    """A jagged outline, like the vector asteroids of the original arcade game."""
+    rng = random.Random(seed)
+    count = 11
+    return [
+        (
+            center[0] + math.cos(math.tau * i / count) * radius * rng.uniform(0.72, 1.0),
+            center[1] + math.sin(math.tau * i / count) * radius * rng.uniform(0.72, 1.0),
+        )
+        for i in range(count)
+    ]
+
+
+def link_preview(width=1200, height=630):
+    """The image shown when a link to the game is shared."""
+    pygame.font.init()
+    result = pygame.Surface((width, height))
+    result.fill(PAGE_BACKGROUND)
+    rng = random.Random(7)
+    for _ in range(90):
+        shade = rng.randint(110, 255)
+        position = (rng.randrange(width), rng.randrange(height))
+        pygame.draw.circle(result, (shade, shade, 255), position, rng.choice([1, 1, 2]))
+    rocks = [((1060, 110), 64, 1), ((830, 540), 44, 2), ((1130, 520), 34, 3), ((560, 80), 26, 4)]
+    for center, radius, seed in rocks:
+        pygame.draw.polygon(result, (150, 164, 196), rock(center, radius, seed), 3)
+    ship = pygame.transform.rotate(frame("arrow", thrusting=True, size=400), 20)
+    result.blit(ship, ship.get_rect(center=(985, 320)))
+    title = pygame.font.Font(FONT, 104).render(TITLE, True, (232, 247, 255))
+    result.blit(title, (70, 205))
+    tagline = pygame.font.Font(FONT, 30).render(TAGLINE, True, CYAN)
+    result.blit(tagline, (76, 345))
+    return result
+
+
 def main():
     for name in DESIGNS:
         pygame.image.save(sheet(name), SHIPS / f"{name}.png")
-    # The browser tab icon: the idle ship, pointing up.
-    icon = pygame.transform.rotate(frame("arrow", thrusting=False), 90)
-    pygame.image.save(pygame.transform.smoothscale(icon, (64, 64)), FAVICON)
+    # The browser tab icon.
+    pygame.image.save(ship_icon(64), FAVICON)
+    (STATIC / "favicon.ico").write_bytes(ico_bytes([16, 32, 48]))
+    pygame.image.save(touch_icon(), STATIC / "apple-touch-icon.png")
+    pygame.image.save(link_preview(), STATIC / "link-preview.png")
     pygame.image.save(preview(), PREVIEW)
 
 
