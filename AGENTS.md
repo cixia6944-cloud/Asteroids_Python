@@ -78,6 +78,9 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 - Rows are `ROWS` in `settings.py`; the layout in `settings_view.py` is the one source for drawing and hit tests. Left and right step without wrapping; Enter, and a click on the Sound row, flip or go round. A test fits every value between its arrows, so check it when adding a row or a longer value.
 - Not built from #47: turn sensitivity, ship choice and clearing scores here, and a gamepad.
 
+### Extra lives
+Every score change goes through `AsteroidsGame.award()`, which gives a life for each multiple of `EXTRA_LIFE_EVERY` passed and starts the on-screen cue. Don't add to `score` directly. The threshold and the cue reset with `reset()`. The points table did not change, so `STORAGE_KEY` was not bumped.
+
 ### Shield
 From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and costs charge instead of a life. Its numbers are in `constants.py`.
 

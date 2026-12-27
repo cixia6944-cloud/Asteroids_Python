@@ -11,7 +11,7 @@ A Python implementation of the classic Asteroids game, built with pygame.
 * A ship that rotates, thrusts and drifts, in [six designs](docs/ships.png)
 * Levels with more and faster asteroids as you go
 * From level 4, asteroids that break into smaller, quicker pieces
-* A brief moment of safety after you're hit
+* A brief moment of safety after you're hit, and an extra life every 5,000 points
 * A recharging shield from level 2
 * A high score table, saved on your computer or in your browser
 * Touch controls for phones and tablets
@@ -54,6 +54,8 @@ Destroy every asteroid to clear a level. From level 4 large ones break into two 
 | Medium asteroid | 20 |
 | Small asteroid | 40 |
 | Clearing a level | 100 x level number |
+
+You get an extra life every 5,000 points.
 
 ## How it works
 The same code runs on the desktop and in the browser. Every frame the game reads input, works out how much time has passed and runs that many fixed steps of 1/60 of a second. Drawing happens once at the end, so the speed of the game never depends on the speed of the screen.

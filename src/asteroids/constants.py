@@ -30,6 +30,9 @@ SHIP_NAMES = ("arrow", "scout", "interceptor", "vanguard", "crescent", "classic"
 # Game state constants
 INITIAL_LIVES = 3
 INITIAL_SCORE = 0
+# A life for every this many points, with a cue on screen for a while.
+EXTRA_LIFE_EVERY = 5000
+EXTRA_LIFE_CUE_STEPS = 150
 
 # Asteroid constants. Sizes and level rules are in levels.py.
 ASTEROID_MIN_SPEED = 0.4
