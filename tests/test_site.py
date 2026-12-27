@@ -89,3 +89,12 @@ def test_page_has_a_main_landmark_a_heading_and_no_positive_tabindex():
     assert 'id="game-title" aria-hidden="true"' in text
     # A positive tabindex jumps the focus order; 0 keeps the page's own order.
     assert not re.search(r"tabindex\s*=\s*[\"']?[1-9]", text, re.IGNORECASE)
+
+
+def test_the_play_prompt_is_plain_text():
+    """A symbol in this string showed up as "â ¶" on the live site, and the font has no such glyph."""
+    text = (ROOT / "web" / "index.tmpl").read_text()
+    prompts = re.findall(r'^\s*msg\s*=\s*"([^"]*)"', text, re.MULTILINE)
+    assert prompts, "the play prompt moved: update this test"
+    for prompt in prompts:
+        assert prompt.isascii() and "\\u" not in prompt, prompt
