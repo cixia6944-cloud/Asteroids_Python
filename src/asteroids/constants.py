@@ -109,3 +109,11 @@ SOUNDTRACK_FADE_OUT_TIME = 1500
 
 # Other constants
 DEBRIS_SCROLL_SPEED = 0.25
+
+# The settings screen. Sizes in pixels.
+SETTINGS_PANEL_WIDTH = 520
+SETTINGS_ROW_WIDTH = 460
+SETTINGS_ROW_HEIGHT = 52
+SETTINGS_ROW_GAP = 12
+SETTINGS_ARROW_WIDTH = 56  # Wide enough for a finger.
+SETTINGS_VALUE_WIDTH = 110  # Between the arrows; every value must fit, a test checks.

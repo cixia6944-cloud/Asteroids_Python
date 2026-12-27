@@ -6,6 +6,7 @@ from enum import Enum, auto
 import pygame
 from pygame import Surface
 
+from asteroids import settings_view
 from asteroids.assets import load_assets
 from asteroids.constants import (
     ASTEROID_MAX_SPEED,
@@ -48,7 +49,15 @@ from asteroids.entities.ship import Ship
 from asteroids.entities.sprite import Sprite
 from asteroids.levels import BREAKS_INTO, LARGE, SIZES, AsteroidSize, level
 from asteroids.scores import INITIALS_LENGTH, Entry, Scoreboard, default_storage
-from asteroids.settings import SETTINGS_KEY, SOUND, Settings, Storage, load_settings, save_settings
+from asteroids.settings import (
+    ROWS,
+    SETTINGS_KEY,
+    SOUND,
+    Settings,
+    Storage,
+    load_settings,
+    save_settings,
+)
 from asteroids.touch import Action, TouchPad, is_touch_device
 from asteroids.touch_view import make_button_images
 from asteroids.utils import dist, wrapped_dist
@@ -57,6 +66,7 @@ PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
 ENTER_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
 QUIT_RUN_KEY = pygame.K_q  # Only while paused.
 MUTE_KEY = pygame.K_m
+SETTINGS_KEY_OPEN = pygame.K_s  # On the title and pause screens.
 TOUCH_KEY = pygame.K_t  # Shows or hides the touch controls.
 # The keys that the touch buttons stand in for.
 TOUCH_KEYS = {
@@ -116,6 +126,14 @@ class AsteroidsGame:
         self.next_ship_rect.center = (WIDTH // 2 + 110, row)
         self.quit_rect = pygame.Rect(0, 0, 360, 48)
         self.quit_rect.center = (WIDTH // 2, 290)
+        # The settings screen is a layer over the title or the pause screen, which stay as they are.
+        self.settings_open = False
+        self.settings_row = 0
+        self.settings_layout = settings_view.make_layout((WIDTH, HEIGHT))
+        self.settings_rect = pygame.Rect(0, 0, 200, 40)  # On the title screen, at the top.
+        self.settings_rect.center = (WIDTH // 2, 36)
+        self.pause_settings_rect = self.quit_rect.copy()  # On the touch pause screen, under quit.
+        self.pause_settings_rect.center = (WIDTH // 2, 290 + 64)
         self.splash_panel = self.make_splash_panel()
         self.ship_name = SHIP_NAMES[0]
         self.shield_image = self.make_shield_image()
@@ -327,6 +345,59 @@ class AsteroidsGame:
     def toggle_mute(self):
         self.change_setting(SOUND, 1, wrap=True)
 
+    def open_settings(self):
+        self.settings_open = True
+        self.settings_row = 0
+        self.held_keys.clear()
+        self.release_touches()
+        self.play("confirm")
+
+    def close_settings(self):
+        self.settings_open = False
+        self.play("confirm")
+
+    def move_settings_row(self, step: int):
+        self.settings_row = (self.settings_row + step) % (len(ROWS) + 1)
+        self.play("menu_move")
+
+    def adjust_settings_row(self, step: int, wrap: bool = False):
+        if self.settings_row < len(ROWS):
+            self.change_setting(ROWS[self.settings_row], step, wrap)
+            # Played after the change, so a volume can be judged by ear.
+            self.play("menu_move")
+
+    def handle_settings_key(self, key: int):
+        if key in (pygame.K_ESCAPE, SETTINGS_KEY_OPEN):
+            self.close_settings()
+        elif key == pygame.K_UP:
+            self.move_settings_row(-1)
+        elif key == pygame.K_DOWN:
+            self.move_settings_row(1)
+        elif key in (pygame.K_LEFT, pygame.K_RIGHT):
+            self.adjust_settings_row(1 if key == pygame.K_RIGHT else -1)
+        elif key in ENTER_KEYS:
+            if self.settings_row == settings_view.BACK:
+                self.close_settings()
+            else:
+                self.adjust_settings_row(1, wrap=True)
+        elif key == MUTE_KEY:
+            self.toggle_mute()
+
+    def handle_settings_click(self, pos):
+        target = settings_view.hit(self.settings_layout, pos)
+        if target is None:
+            return
+        row, part = target
+        self.settings_row = row
+        if row == settings_view.BACK:
+            self.close_settings()
+        elif part == settings_view.LEFT:
+            self.adjust_settings_row(-1)
+        elif part == settings_view.RIGHT:
+            self.adjust_settings_row(1)
+        elif ROWS[row] == SOUND:
+            self.adjust_settings_row(1, wrap=True)  # Anywhere on the switch flips it.
+
     def handle_focus_lost(self):
         """Pause when the window is left, so nothing happens while nobody is watching."""
         # The releases of any keys still held may never arrive.
@@ -338,6 +409,12 @@ class AsteroidsGame:
     def handle_keydown(self, event):
         if self.new_entry:
             self.type_initials(event.key)
+            return
+        if self.settings_open:
+            self.handle_settings_key(event.key)
+            return
+        if event.key == SETTINGS_KEY_OPEN and self.state in (State.TITLE, State.PAUSED):
+            self.open_settings()
             return
         if event.key in PAUSE_KEYS:
             if self.state in (State.PLAYING, State.PAUSED):
@@ -405,18 +482,24 @@ class AsteroidsGame:
         """A click or a tap."""
         if self.new_entry:
             self.confirm_initials()
+        elif self.settings_open:
+            self.handle_settings_click(pos)
         elif self.state is State.GAME_OVER:
             self.state = State.TITLE
             self.play("confirm")
         elif self.state is State.TITLE:
-            if self.previous_ship_rect.collidepoint(pos):
+            if self.settings_rect.collidepoint(pos):
+                self.open_settings()
+            elif self.previous_ship_rect.collidepoint(pos):
                 self.choose_ship(-1)
             elif self.next_ship_rect.collidepoint(pos):
                 self.choose_ship(1)
             elif self.splash_rect.collidepoint(pos):
                 self.start_game()
         elif self.state is State.PAUSED and self.touch_enabled:
-            if self.quit_rect.collidepoint(pos):
+            if self.pause_settings_rect.collidepoint(pos):
+                self.open_settings()
+            elif self.quit_rect.collidepoint(pos):
                 self.quit_to_title()
             else:
                 self.toggle_pause()
@@ -616,9 +699,12 @@ class AsteroidsGame:
         if self.state is State.PLAYING and self.banner_steps:
             self.draw_banner()
 
-        if self.state is State.TITLE:
+        if self.settings_open:
+            self.draw_settings()
+        elif self.state is State.TITLE:
             self.draw_splash()
             self.draw_scores(468)
+            self.draw_settings_button()
         elif self.state is State.PAUSED:
             self.draw_pause()
         elif self.state is State.GAME_OVER:
@@ -629,12 +715,32 @@ class AsteroidsGame:
 
     def draw_pause(self):
         if not self.touch_enabled:
-            self.draw_message("PAUSED", "Press P to resume", "Press Q to quit (score not saved)")
+            self.draw_message(
+                "PAUSED",
+                "Press P to resume",
+                "Press S for settings",
+                "Press Q to quit (score not saved)",
+            )
             return
         self.draw_message("PAUSED", "Tap to resume")
-        pygame.draw.rect(self.screen, (*CYAN, 255), self.quit_rect, width=2, border_radius=12)
-        label = "QUIT  (score not saved)"
-        self.draw_centered(self.font, label, self.quit_rect.centery, WHITE)
+        for rect, label in (
+            (self.quit_rect, "QUIT  (score not saved)"),
+            (self.pause_settings_rect, "SETTINGS"),
+        ):
+            pygame.draw.rect(self.screen, (*CYAN, 255), rect, width=2, border_radius=12)
+            self.draw_centered(self.font, label, rect.centery, WHITE)
+
+    def draw_settings_button(self):
+        pygame.draw.rect(self.screen, (*CYAN, 255), self.settings_rect, width=2, border_radius=12)
+        label = "SETTINGS" if self.touch_enabled else "SETTINGS  (S)"
+        self.draw_centered(self.small_font, label, self.settings_rect.centery, WHITE)
+
+    def draw_settings(self):
+        self.screen.blit(self.shade, (0, 0))
+        fonts = {"large": self.large_font, "label": self.label_font}
+        settings_view.draw(
+            self.screen, self.settings_layout, self.settings, self.settings_row, fonts
+        )
 
     def draw_touch_controls(self):
         for button in self.pad.buttons:
