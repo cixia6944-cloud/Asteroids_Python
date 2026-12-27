@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in the game doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The level, which ship, and what you pressed. `--level N` (desktop) or `?level=N` (web) starts at a level.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - In the browser (GitHub Pages)
+        - On the desktop
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser or operating system
+      description: For example Safari 18 on iPhone, or Windows 11.

@@ -16,7 +16,7 @@ A Python implementation of the classic Asteroids game, built with pygame.
 * A high score table, saved on your computer or in your browser
 * Music and sound effects
 
-Planned work is tracked in the [issues](https://github.com/deuvarney/Asteroids_Python/issues).
+Planned work is tracked in the [issues](https://github.com/deuvarney/Asteroids_Python/issues). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Controls
 | Action | Input |
