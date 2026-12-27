@@ -17,6 +17,7 @@ jobs:
     name: Build for Emscripten pygbag runtime
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write # push to gh-pages
 
