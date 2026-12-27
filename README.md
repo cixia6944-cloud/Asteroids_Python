@@ -14,6 +14,7 @@ A Python implementation of the classic Asteroids game, built with pygame.
 * A brief moment of safety after you're hit
 * A recharging shield from level 2
 * A high score table, saved on your computer or in your browser
+* Touch controls for phones and tablets
 * Music and sound effects
 
 Planned work is tracked in the [issues](https://github.com/deuvarney/Asteroids_Python/issues). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -32,6 +33,15 @@ Planned work is tracked in the [issues](https://github.com/deuvarney/Asteroids_P
 | Sound on / off | M |
 | Enter initials for a high score | Letters or numbers, then Enter |
 | Leave the game over screen | Click or Enter |
+
+### Touch controls
+![The touch buttons: left and thrust held](docs/touch-controls.jpg)
+
+On a phone or tablet, buttons appear on the screen once you start playing: left and right at the bottom left, thrust and fire at the bottom right, the shield above thrust (from level 2) and a pause button at the top. Use as many fingers at once as you need. Rolling a thumb from one button to the next works. Tap the arrows on the title screen to choose a ship, tap to resume when paused, and tap the Quit box to leave a run.
+
+Turn the phone sideways: held upright, the game is a small strip. On a computer with a touch screen the buttons appear at your first touch. Press T to show or hide them, or add `?touch` to the page address (or `--touch` on the desktop) to show them from the start.
+
+A new high score can't be typed on a touch screen yet, so a tap saves it with blank initials.
 
 ## How to play
 Destroy every asteroid to clear a level. From level 4 large ones break into two medium ones, and from level 6 those break into two small ones.
@@ -90,7 +100,7 @@ To try a level without playing up to it:
 uv run python src/main.py --level 4
 ```
 
-On the web, add `?level=4` to the page address. On the title screen Up and Down change the starting level. During play, N and B go to the next or previous level and I makes the ship invincible. Scores are not saved in this mode.
+On the web, add `?level=4` to the page address. (`--touch` and `?touch` only show the touch buttons; they are not developer mode.) On the title screen Up and Down change the starting level. During play, N and B go to the next or previous level and I makes the ship invincible. Scores are not saved in this mode.
 
 ## Tests
 ```sh

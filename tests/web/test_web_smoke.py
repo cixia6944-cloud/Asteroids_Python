@@ -19,6 +19,7 @@ from conftest import ROOT, SITE, read_head
 
 from asteroids.constants import HEIGHT, WIDTH
 from asteroids.scores import STORAGE_KEY
+from asteroids.touch import Action, layout
 
 sync_api = pytest.importorskip("playwright.sync_api")
 pytestmark = pytest.mark.web
@@ -132,4 +133,110 @@ def test_web_build_starts_and_keeps_running(site, tmp_path):
         box = page.locator("#canvas").bounding_box()
         assert box is not None
         assert (box["width"], box["height"]) == (960, 720)
+        browser.close()
+
+
+def button(action):
+    return next(b for b in layout() if b.action is action)
+
+
+class PhoneScreen:
+    """A phone held sideways, driven with real touches that can overlap."""
+
+    def __init__(self, page, cdp):
+        self.page, self.cdp = page, cdp
+        self.box = page.locator("#canvas").bounding_box()
+        assert self.box is not None
+        self.scale = self.box["width"] / WIDTH
+
+    def point(self, game_pos):
+        return (self.box["x"] + game_pos[0] * self.scale, self.box["y"] + game_pos[1] * self.scale)
+
+    def touch(self, kind, fingers):
+        """fingers: {finger id: position in game pixels}"""
+        points = [{"x": x, "y": y, "id": i} for i, g in fingers.items() for x, y in [self.point(g)]]
+        self.cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+    def tap(self, game_pos):
+        self.touch("touchStart", {7: game_pos})
+        self.page.wait_for_timeout(80)
+        self.touch("touchEnd", {})
+        self.page.wait_for_timeout(120)
+
+    def brightness(self, image, action):
+        """How bright a button looks in a screenshot, sampled on its upper rim."""
+        b = button(action)
+        x, y = self.point((b.center[0], b.center[1] - b.radius * 0.8))
+        rect = pygame.Rect(0, 0, 16 * self.scale, 10 * self.scale)
+        rect.center = (round(x - self.box["x"]), round(y - self.box["y"]))
+        return sum(pygame.transform.average_color(image, rect)[:3])
+
+    def look(self, path):
+        self.page.screenshot(path=path, clip=self.box)
+        return pygame.image.load(str(path))
+
+
+def test_touch_controls_work_in_a_phone_browser(site, tmp_path):
+    """Several real fingers at once, on the real build: the buttons answer, and pausing with the
+    button is not undone when the finger lifts."""
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True
+        )
+        page = context.new_page()
+        page.goto(site)
+        assert page.evaluate("matchMedia('(pointer: coarse)').matches"), (
+            "not seen as a touch device"
+        )
+
+        def tap_corner():
+            page.touchscreen.tap(5, 5)
+
+        assert wait_until(page, page.locator("#game-title").is_hidden, 45, tap_corner)
+        phone = PhoneScreen(page, context.new_cdp_session(page))
+        page.wait_for_timeout(1500)
+
+        # Tap the splash screen: the game starts, and shows its buttons.
+        phone.tap((WIDTH // 2, HEIGHT // 2 - 80))
+        page.wait_for_timeout(300)
+        before = phone.look(tmp_path / "before.png")
+
+        # Turn left and thrust at once: two fingers down together. This happens during the
+        # level banner, while there are no asteroids to pass behind the buttons.
+        phone.touch(
+            "touchStart",
+            {1: button(Action.LEFT).center, 2: button(Action.THRUST).center},
+        )
+        page.wait_for_timeout(250)
+        held = phone.look(tmp_path / "held.png")
+        phone.touch("touchEnd", {})
+
+        def lit(action):
+            return phone.brightness(held, action) - phone.brightness(before, action)
+
+        assert lit(Action.LEFT) > 60, "the left button did not light up"
+        assert lit(Action.THRUST) > 60, "the thrust button did not light up with it"
+        assert lit(Action.RIGHT) < 40, "a button nobody touched changed"
+        assert lit(Action.FIRE) < 40, "a button nobody touched changed"
+        page.wait_for_timeout(300)
+
+        # Pause with the on-screen button. Lifting the finger sends a click as well, which
+        # must not resume the game.
+        phone.tap(button(Action.PAUSE).center)
+        page.wait_for_timeout(500)
+        paused = phone.look(tmp_path / "paused1.png")
+        page.wait_for_timeout(700)
+        assert pygame.image.tobytes(phone.look(tmp_path / "paused2.png"), "RGB") == (
+            pygame.image.tobytes(paused, "RGB")
+        ), "the game was running after the pause button was tapped"
+
+        # Tap anywhere else to resume.
+        phone.tap((WIDTH // 2, 520))
+        page.wait_for_timeout(500)
+        after = phone.look(tmp_path / "resumed1.png")
+        page.wait_for_timeout(500)
+        assert pygame.image.tobytes(phone.look(tmp_path / "resumed2.png"), "RGB") != (
+            pygame.image.tobytes(after, "RGB")
+        ), "tapping the paused game did not resume it"
         browser.close()

@@ -36,8 +36,10 @@ from asteroids.constants import (
     SOUNDTRACK_FADE_OUT_TIME,
     SPLASH_SIZE,
     START_PROMPT,
+    START_PROMPT_TOUCH,
     STEP_JITTER_MS,
     STEP_MS,
+    TOUCH_TAP_DISTANCE,
     WIDTH,
 )
 from asteroids.dev import DevOptions, clamp_level
@@ -46,12 +48,22 @@ from asteroids.entities.ship import Ship
 from asteroids.entities.sprite import Sprite
 from asteroids.levels import BREAKS_INTO, LARGE, SIZES, AsteroidSize, level
 from asteroids.scores import INITIALS_LENGTH, Entry, Scoreboard, default_storage
-from asteroids.utils import wrapped_dist
+from asteroids.touch import Action, TouchPad, is_touch_device
+from asteroids.touch_view import make_button_images
+from asteroids.utils import dist, wrapped_dist
 
 PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
 ENTER_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
 QUIT_RUN_KEY = pygame.K_q  # Only while paused.
 MUTE_KEY = pygame.K_m
+TOUCH_KEY = pygame.K_t  # Shows or hides the touch controls.
+# The keys that the touch buttons stand in for.
+TOUCH_KEYS = {
+    Action.LEFT: pygame.K_LEFT,
+    Action.RIGHT: pygame.K_RIGHT,
+    Action.THRUST: pygame.K_UP,
+    Action.SHIELD: pygame.K_DOWN,
+}
 WHITE = (255, 255, 255)
 HIGHLIGHT = (255, 215, 80)
 CYAN = (0, 224, 255)
@@ -85,6 +97,20 @@ class AsteroidsGame:
         self.shade.fill((0, 0, 0, 150))
         self.splash_rect = pygame.Rect((0, 0), SPLASH_SIZE)
         self.splash_rect.center = (WIDTH // 2, HEIGHT // 2)
+        # The touch controls appear on a touch screen, or after the first touch anywhere else.
+        self.touch_enabled = self.dev.touch or is_touch_device()
+        self.pad = TouchPad()
+        self.button_images = make_button_images(self.pad.buttons)
+        # Where each finger that went down outside the play controls started, to tell taps apart.
+        self.taps: dict[int, tuple[State, tuple[float, float]]] = {}
+        # Tap targets: the ship arrows on the title screen, and quitting from the pause screen.
+        row = HEIGHT // 2 + 60
+        self.previous_ship_rect = pygame.Rect(0, 0, 150, 56)
+        self.previous_ship_rect.center = (WIDTH // 2 - 110, row)
+        self.next_ship_rect = self.previous_ship_rect.copy()
+        self.next_ship_rect.center = (WIDTH // 2 + 110, row)
+        self.quit_rect = pygame.Rect(0, 0, 360, 48)
+        self.quit_rect.center = (WIDTH // 2, 290)
         self.splash_panel = self.make_splash_panel()
         self.ship_name = SHIP_NAMES[0]
         self.shield_image = self.make_shield_image()
@@ -111,6 +137,7 @@ class AsteroidsGame:
         self.score = INITIAL_SCORE
         self.lives = INITIAL_LIVES
         self.level = level(1)
+        self.sync_shield_button()
         self.banner_steps = 0
         self.cleared_bonus = 0
         self.invulnerable_steps = 0
@@ -150,6 +177,7 @@ class AsteroidsGame:
     def start_level(self, number: int, bonus: int = 0):
         """Show the level banner. Its asteroids appear when the banner goes away."""
         self.level = level(number)
+        self.sync_shield_button()
         self.banner_steps = LEVEL_BANNER_STEPS
         # Given only when the previous level was actually cleared.
         self.cleared_bonus = bonus
@@ -258,9 +286,22 @@ class AsteroidsGame:
         pygame.mixer.music.unpause()
         pygame.mixer.music.stop()
         self.held_keys.clear()
+        self.release_touches()
         self.reset()
         self.state = State.TITLE
         self.play("confirm")
+
+    def set_touch(self, enabled: bool):
+        if enabled != self.touch_enabled:
+            self.touch_enabled = enabled
+            # The hint on the title panel changes.
+            self.splash_panel = self.make_splash_panel()
+        self.release_touches()
+
+    def release_touches(self):
+        """Forget every finger, for when their release may never arrive."""
+        self.pad.clear()
+        self.taps.clear()
 
     def toggle_mute(self):
         self.muted = not self.muted
@@ -270,6 +311,7 @@ class AsteroidsGame:
         """Pause when the window is left, so nothing happens while nobody is watching."""
         # The releases of any keys still held may never arrive.
         self.held_keys.clear()
+        self.release_touches()
         if self.state is State.PLAYING:
             self.toggle_pause()
 
@@ -285,6 +327,9 @@ class AsteroidsGame:
             return
         if event.key == MUTE_KEY:
             self.toggle_mute()
+            return
+        if event.key == TOUCH_KEY:
+            self.set_touch(not self.touch_enabled)
             return
         if event.key == QUIT_RUN_KEY and self.state is State.PAUSED:
             self.quit_to_title()
@@ -309,10 +354,14 @@ class AsteroidsGame:
     def handle_keyup(self, event):
         self.held_keys.discard(event.key)
 
+    def is_held(self, key: int) -> bool:
+        """Whether a key is down, or a touch button standing in for it is."""
+        return key in self.held_keys or any(TOUCH_KEYS.get(a) == key for a in self.pad.held)
+
     def apply_controls(self):
-        turn = (pygame.K_LEFT in self.held_keys) - (pygame.K_RIGHT in self.held_keys)
+        turn = self.is_held(pygame.K_LEFT) - self.is_held(pygame.K_RIGHT)
         self.my_ship.set_turn(turn)
-        self.my_ship.set_thrust(pygame.K_UP in self.held_keys, self.assets.sounds["thrust"])
+        self.my_ship.set_thrust(self.is_held(pygame.K_UP), self.assets.sounds["thrust"])
 
     def fire_missile(self):
         missile_details = self.my_ship.shoot(self.assets.missile_info)
@@ -333,14 +382,56 @@ class AsteroidsGame:
         self.missile_group.add(missile)
 
     def handle_mouseclick(self, pos):
+        """A click or a tap."""
         if self.new_entry:
             self.confirm_initials()
         elif self.state is State.GAME_OVER:
             self.state = State.TITLE
             self.play("confirm")
         elif self.state is State.TITLE:
-            if self.splash_rect.collidepoint(pos):
+            if self.previous_ship_rect.collidepoint(pos):
+                self.choose_ship(-1)
+            elif self.next_ship_rect.collidepoint(pos):
+                self.choose_ship(1)
+            elif self.splash_rect.collidepoint(pos):
                 self.start_game()
+        elif self.state is State.PAUSED and self.touch_enabled:
+            if self.quit_rect.collidepoint(pos):
+                self.quit_to_title()
+            else:
+                self.toggle_pause()
+                self.play("pause")
+
+    def handle_finger(self, event):
+        """A finger touched, moved or lifted. Positions arrive as fractions of the screen."""
+        pos = (event.x * WIDTH, event.y * HEIGHT)
+        finger = event.finger_id
+        if not self.touch_enabled:
+            self.set_touch(True)
+        playing = self.state is State.PLAYING
+        if event.type == pygame.FINGERDOWN:
+            pressed = self.pad.press(finger, pos) if playing else None
+            if pressed:
+                self.press_button(pressed)
+            else:
+                self.taps[finger] = (self.state, pos)
+        elif event.type == pygame.FINGERMOTION:
+            entered = self.pad.move(finger, pos) if playing else None
+            if entered:
+                self.press_button(entered)
+        elif event.type == pygame.FINGERUP:
+            self.pad.release(finger)
+            began = self.taps.pop(finger, None)
+            if began and began[0] is self.state and dist(began[1], pos) < TOUCH_TAP_DISTANCE:
+                self.handle_mouseclick(pos)
+
+    def press_button(self, action: Action):
+        """What happens at the moment a button goes down. Holding is read on each step."""
+        if action is Action.FIRE:
+            self.fire_missile()
+        elif action is Action.PAUSE:
+            self.toggle_pause()
+            self.play("pause")
 
     def advance(self, elapsed_ms: float):
         """Run as many fixed steps as the elapsed time covers."""
@@ -387,9 +478,13 @@ class AsteroidsGame:
     def shield_unlocked(self) -> bool:
         return self.level.number >= SHIELD_FROM_LEVEL
 
+    def sync_shield_button(self):
+        """The shield button does nothing, and isn't drawn, before the shield's level."""
+        self.pad.disabled = set() if self.shield_unlocked else {Action.SHIELD}
+
     def update_shield(self):
         """Raise the shield while Down is held and it has charge, otherwise recharge it."""
-        held = self.shield_unlocked and pygame.K_DOWN in self.held_keys
+        held = self.shield_unlocked and self.is_held(pygame.K_DOWN)
         was_up, was_spent = self.shield_up, self.shield_spent
         # After running out, the key has to be released before the shield works again.
         self.shield_spent = held and (self.shield_spent or self.shield_charge <= 0)
@@ -495,6 +590,8 @@ class AsteroidsGame:
         self.draw_sprite_group(self.missile_group)
         self.draw_sprite_group(self.explosion_group)
         self.draw_hud()
+        if self.touch_enabled and self.state is State.PLAYING:
+            self.draw_touch_controls()
 
         if self.state is State.PLAYING and self.banner_steps:
             self.draw_banner()
@@ -503,12 +600,29 @@ class AsteroidsGame:
             self.draw_splash()
             self.draw_scores(468)
         elif self.state is State.PAUSED:
-            self.draw_message("PAUSED", "Press P to resume", "Press Q to quit (score not saved)")
+            self.draw_pause()
         elif self.state is State.GAME_OVER:
             self.draw_game_over()
 
         if self.dev.enabled:
             self.draw_dev_info()
+
+    def draw_pause(self):
+        if not self.touch_enabled:
+            self.draw_message("PAUSED", "Press P to resume", "Press Q to quit (score not saved)")
+            return
+        self.draw_message("PAUSED", "Tap to resume")
+        pygame.draw.rect(self.screen, (*CYAN, 255), self.quit_rect, width=2, border_radius=12)
+        label = "QUIT  (score not saved)"
+        self.draw_centered(self.font, label, self.quit_rect.centery, WHITE)
+
+    def draw_touch_controls(self):
+        for button in self.pad.buttons:
+            action = button.action
+            if action in self.pad.disabled:
+                continue
+            image = self.button_images[action][action in self.pad.held]
+            self.screen.blit(image, image.get_rect(center=button.center))
 
     def draw_dev_info(self):
         if self.state is State.TITLE:
@@ -572,7 +686,8 @@ class AsteroidsGame:
         if self.cleared_bonus:
             self.draw_centered(self.font, f"Level clear  +{self.cleared_bonus}", 225, CYAN)
         if number == SHIELD_FROM_LEVEL:
-            self.draw_centered(self.font, "Shield online: hold Down", 255, HIGHLIGHT)
+            how = "hold the shield button" if self.touch_enabled else "hold Down"
+            self.draw_centered(self.font, f"Shield online: {how}", 255, HIGHLIGHT)
 
     def make_splash_panel(self) -> Surface:
         """The parts of the title screen that don't change."""
@@ -599,7 +714,10 @@ class AsteroidsGame:
         panel.blit(glow, glow.get_rect(center=center))
         panel.blit(title, title.get_rect(center=center))
 
-        hint = "Left/Right: ship   Space: fire   P: pause   M: mute"
+        if self.touch_enabled:
+            hint = "Tap the arrows to choose a ship"
+        else:
+            hint = "Left/Right: ship   Space: fire   P: pause   M: mute"
         text = self.small_font.render(hint, True, (150, 175, 210))
         panel.blit(text, text.get_rect(center=(area.centerx, area.height - 22)))
         return panel
@@ -611,7 +729,8 @@ class AsteroidsGame:
         self.screen.blit(ship, ship.get_rect(center=(WIDTH // 2, middle)))
         self.draw_centered(self.label_font, f"<   {self.ship_name.upper()}   >", middle + 60, CYAN)
         # The prompt breathes slowly to draw the eye.
-        prompt = self.label_font.render(START_PROMPT, True, TITLE_COLOR)
+        words = START_PROMPT_TOUCH if self.touch_enabled else START_PROMPT
+        prompt = self.label_font.render(words, True, TITLE_COLOR)
         prompt.set_alpha(175 + int(80 * math.sin(self.time / 20)))
         self.screen.blit(prompt, prompt.get_rect(center=(WIDTH // 2, middle + 100)))
 
@@ -622,11 +741,12 @@ class AsteroidsGame:
                 "NEW HIGH SCORE",
                 f"Score: {self.score}   Level: {self.level.number}",
                 f"Initials: {' '.join(typed)}",
-                "Press Enter to save",
+                "Tap or press Enter to save" if self.touch_enabled else "Press Enter to save",
             )
         else:
             reached = f"Score: {self.score}   Level: {self.level.number}"
-            self.draw_message("GAME OVER", reached, "Click or press Enter")
+            leave = "Tap or press Enter" if self.touch_enabled else "Click or press Enter"
+            self.draw_message("GAME OVER", reached, leave)
         self.draw_scores(400)
 
     def draw_scores(self, top: int):
@@ -690,9 +810,12 @@ class AsteroidsGame:
                     self.handle_keydown(event)
                 elif event.type == pygame.KEYUP:
                     self.handle_keyup(event)
+                elif event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
+                    self.handle_finger(event)
                 elif event.type == pygame.MOUSEBUTTONUP:
-                    pos = pygame.mouse.get_pos()
-                    self.handle_mouseclick(pos)
+                    # A touch arrives as a finger and as a mouse click: only the finger is used.
+                    if not getattr(event, "touch", False):
+                        self.handle_mouseclick(pygame.mouse.get_pos())
 
             self.advance(self.clock.tick(FPS))
             self.draw()
