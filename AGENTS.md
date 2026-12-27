@@ -109,5 +109,6 @@ From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and 
 - CI (`.github/workflows/test.yml`) runs Ruff and all tests on pull requests. Dependabot opens update PRs.
 - Third-party actions are pinned to a commit SHA with the version in a comment (`tests/test_workflows.py` checks this). Dependabot updates both together.
 - `dev1` is protected: Ruff, the unit tests and the web smoke test must pass before a merge.
+- Releases are tagged `vX.Y.Z`; the steps are at the top of `CHANGELOG.md`. Add user-visible changes to its Unreleased section as you go.
 - Deployment to GitHub Pages is the manually triggered `.github/workflows/pygbag.yml`, which publishes to `gh-pages`.
 - The repository is public. Only add assets whose license allows redistribution (issue #6).
