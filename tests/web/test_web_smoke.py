@@ -401,3 +401,71 @@ def test_settings_are_loaded_from_and_saved_to_the_browser(site, tmp_path):
         assert stored == {"muted": False, "music": 5, "effects": 10}, stored
         assert wait_until(page, lambda: not sound_off_showing(), 5), "unmuting did not show"
         browser.close()
+
+
+def prompt_strip(page, path):
+    """The title prompt's row, as pixels (the background scrolls, so it is compared in a band)."""
+    page.screenshot(path=path)
+    image = pygame.image.load(str(path))
+    y = HEIGHT // 2 + 100
+    return [tuple(image.get_at((x, y)))[:3] for x in range(WIDTH // 2 - 150, WIDTH // 2 + 150, 3)]
+
+
+def load_game(page, site):
+    page.goto(site)
+
+    def click_corner():
+        page.mouse.click(10, 10, delay=200)
+
+    assert wait_until(page, page.locator("#game-title").is_hidden, 45, click_corner), (
+        "the game never loaded"
+    )
+
+
+@pytest.mark.parametrize("reduce", [True, False])
+def test_the_game_holds_still_when_the_system_asks_for_less_motion(site, tmp_path, reduce):
+    """The title prompt breathes. With "reduce motion" on it must not, and without it it must,
+    or this test would pass whatever the setting did."""
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        page.emulate_media(reduced_motion="reduce" if reduce else "no-preference")
+        load_game(page, site)
+        page.wait_for_timeout(500)
+        # The prompt's brightness over about 3 seconds: a breath takes 2 seconds.
+        brightest = set()
+        for _ in range(8):
+            strip = prompt_strip(page, tmp_path / "strip.png")
+            brightest.add(max(sum(pixel) for pixel in strip))
+            page.wait_for_timeout(400)
+        assert (len(brightest) == 1) is reduce, brightest
+        browser.close()
+
+
+@pytest.mark.parametrize(
+    ("emulation", "check"),
+    [
+        ({"forced_colors": "active"}, "forced"),
+        ({"contrast": "more"}, "contrast"),
+    ],
+)
+def test_the_loading_screen_follows_forced_colors_and_more_contrast(site, emulation, check):
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        page.emulate_media(**emulation)
+        page.goto(site)
+        page.wait_for_selector("#infobox", state="attached")
+        style = page.evaluate(
+            """() => {
+                const s = getComputedStyle(document.getElementById("infobox"));
+                return { width: s.borderTopWidth, text: s.color, back: s.backgroundColor,
+                         scheme: getComputedStyle(document.documentElement).colorScheme };
+            }"""
+        )
+        # Both rules thicken the border, so a 2px border shows the rule is in force.
+        assert style["width"] == "2px", style
+        assert style["text"] != style["back"], style
+        if check != "forced":  # The browser sets its own scheme while colors are forced.
+            assert style["scheme"] == "dark", style
+        browser.close()

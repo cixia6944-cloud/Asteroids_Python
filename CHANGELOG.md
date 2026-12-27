@@ -7,6 +7,7 @@ To publish a release: change `version` in `pyproject.toml`, add a section here, 
 ## [Unreleased]
 
 ### Added
+- The page and the game follow the system's reduced motion, more contrast and forced colors settings (there is no light theme).
 - An extra life every 5,000 points, with a sound and a cue on screen.
 - A settings screen (S, or the Settings button, from the title and pause screens) with sound on/off and separate music and effects volume. Settings, and muting with M, are remembered between sessions.
 - The web version can be installed as an app and, after one visit, starts with no network connection.

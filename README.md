@@ -15,6 +15,7 @@ A Python implementation of the classic Asteroids game, built with pygame.
 * A recharging shield from level 2
 * A high score table, saved on your computer or in your browser
 * Touch controls for phones and tablets
+* Follows the system's reduced motion, contrast and forced colors settings in the browser
 * Installable from the browser, and playable offline after one visit
 * Music and sound effects, with volume settings that are remembered
 
