@@ -1,5 +1,6 @@
 """The web page's icons and link preview: what the template declares must exist."""
 
+import re
 from pathlib import Path
 
 import pygame
@@ -79,3 +80,12 @@ def test_page_has_one_viewport_and_describes_its_canvas():
     assert 'aria-describedby="controls"' in canvas
     assert 'id="controls"' in text
     assert "<noscript>" in text
+
+
+def test_page_has_a_main_landmark_a_heading_and_no_positive_tabindex():
+    text = (ROOT / "web" / "index.tmpl").read_text()
+    assert text.count("<main>") == 1 and text.count("</main>") == 1
+    assert "<h1 " in text, "the heading must stay after the loading title goes away"
+    assert 'id="game-title" aria-hidden="true"' in text
+    # A positive tabindex jumps the focus order; 0 keeps the page's own order.
+    assert not re.search(r"tabindex\s*=\s*[\"']?[1-9]", text, re.IGNORECASE)

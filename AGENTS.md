@@ -84,6 +84,7 @@ From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and 
 - Parts of pygame are missing in the browser, such as `pygame.time.set_timer`.
 - `src/main.py` must keep `import pygame`, which pygbag uses to decide what to load.
 - The browser runs Python 3.12. Development uses 3.13 (`.python-version`), so don't use newer syntax.
+- Accessibility: the page has a `main` landmark and a hidden `h1` (the large loading title is `aria-hidden`), the canvas is `role=\"application\"` with a described name, and the web test runs an axe scan while loading and while running. pygbag cancels Tab, which would trap keyboard users, so the template lets it through; keep it, and keep `tabindex` at 0 (a positive value fails the scan). The scan skips pygbag's own off-screen measuring element. A screen reader pass needs a person.
 - `web/index.tmpl` is pygbag 0.9.3's default template, restyled. Compare again when upgrading pygbag.
 - The page's description, canonical address and link preview use the GitHub Pages address, which is hard-coded in the template and in `tests/conftest.py`. Icon links must stay relative, because the site lives under `/Asteroids_Python/`. Change the icons in `tools/generate_ships.py`, not by hand.
 
