@@ -17,6 +17,7 @@ MAX_STEPS_PER_FRAME = 5
 # Title screen. Change these to rename the game.
 GAME_TITLE = "ASTEROIDS"
 START_PROMPT = "CLICK OR PRESS ENTER"
+START_PROMPT_TOUCH = "TAP TO START"
 SPLASH_SIZE = (400, 300)
 
 # How far the lives, score and other readouts sit from the screen edges.
@@ -61,6 +62,18 @@ SHIELD_HIT_COST = FPS
 # Gives the pieces of a broken asteroid time to fly apart.
 SHIELD_HIT_GRACE = FPS // 2
 SHIELD_RADIUS = 44
+
+# Touch controls. Buttons are circles, measured in game pixels like everything else.
+TOUCH_BUTTON_RADIUS = 52
+TOUCH_FIRE_RADIUS = 60
+TOUCH_PAUSE_RADIUS = 22
+# A finger counts as on a button within this many radii of its center, so a thumb needn't be
+# exact. The pause button is stricter, because pausing by accident costs more.
+TOUCH_REACH = 1.3
+TOUCH_PAUSE_REACH = 1.15
+TOUCH_MARGIN = 24
+# A touch that ends this close to where it began is a tap, not a drag.
+TOUCH_TAP_DISTANCE = 40
 
 # Missile constants
 MISSILE_SIZE = 10

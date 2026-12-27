@@ -33,7 +33,9 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 | `src/main.py` | Entry point for desktop and web |
 | `src/asteroids/game.py` | `AsteroidsGame`: states, input, update, levels, collisions, drawing, main loop |
 | `src/asteroids/levels.py` | Level rules and asteroid sizes |
-| `src/asteroids/dev.py` | Developer mode options |
+| `src/asteroids/dev.py` | Developer mode options, and `--touch` |
+| `src/asteroids/touch.py` | Touch button layout and which finger holds which button (no pygame) |
+| `src/asteroids/touch_view.py` | Draws the touch buttons |
 | `src/asteroids/entities/` | `Sprite` base class, `Ship` and `Asteroid` |
 | `src/asteroids/assets.py` | `load_assets()`: images, sounds and font path |
 | `src/asteroids/scores.py` | High score table: a file on desktop, `localStorage` on web |
@@ -58,6 +60,15 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 
 ### Developer mode
 `--level N` or `--dev` on desktop, `?level=N` or `?dev` on the web (`dev.py`). On the title screen Up and Down pick the starting level. In play, N and B change level and I toggles invincibility. Scores are not saved.
+
+### Touch
+- In the browser each finger arrives as `FINGERDOWN/MOTION/UP` with a `finger_id` and `x`, `y` as fractions of the canvas (0 to 1), so multiply by `WIDTH` and `HEIGHT`. This was measured in the pygbag build with real multi-touch (Chromium, CDP). A touch is also sent as a mouse click with `touch=True`, which carries only the first finger.
+- The game uses the finger events, and `run()` ignores mouse clicks with `touch=True`. Acting on both would resume a paused game the moment the pause button's finger lifted; the browser test fails if this breaks.
+- A touch that starts outside the canvas is never delivered, so the buttons are drawn on the canvas, in game pixels, and the page tells phone users to turn sideways.
+- `TouchPad` (`touch.py`) tracks fingers by id. Buttons stand in for keys through `AsteroidsGame.is_held()`, so keyboard and touch work together. Fire is a press, not a hold, like Space.
+- Menus use taps: `handle_mouseclick()` serves both clicks and taps. A finger that went down on a play button is not also a tap.
+- The controls appear on the first touch, or at the start if the browser's pointer is coarse, or with `--touch` / `?touch`. T toggles them (useful on a desktop).
+- Not built: typing high score initials by touch (a tap saves blank initials), and a mute button.
 
 ### Shield
 From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and costs charge instead of a life. Its numbers are in `constants.py`.

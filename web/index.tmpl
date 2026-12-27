@@ -327,6 +327,28 @@ function show_infobox() {
                 radial-gradient(ellipse at center, #1a2350 0%, #090d22 55%, #02030a 100%);
         }
 
+        /* A thumb on the touch buttons must not scroll, zoom or pull the page to refresh. */
+        html, body {
+            touch-action: none;
+            overscroll-behavior: none;
+        }
+
+        /* Held upright, a phone shows the game as a small strip; sideways it is much bigger. */
+        #rotate-hint {
+            display: none;
+            position: fixed;
+            top: 14px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 14px;
+            color: #9fd8ff;
+            pointer-events: none;
+        }
+        @media (orientation: portrait) and (pointer: coarse) {
+            #rotate-hint { display: block; }
+        }
+
         /* Read by screen readers, not shown. */
         .sr-only {
             position: absolute;
@@ -395,6 +417,7 @@ function show_infobox() {
 
 
     <noscript>Asteroids needs JavaScript to run in the browser.</noscript>
+    <div id="rotate-hint">Turn your phone sideways for a bigger game</div>
 
     <canvas class="emscripten" id="canvas"
 width="1px"
