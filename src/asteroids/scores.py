@@ -40,24 +40,38 @@ class FileStorage:
 class BrowserStorage:
     """The browser's localStorage, available in the pygbag build."""
 
-    def __init__(self, window):
+    def __init__(self, window, key: str = STORAGE_KEY):
         self.window = window
+        self.key = key
 
     def load(self) -> str | None:
-        value = self.window.localStorage.getItem(STORAGE_KEY)
+        value = self.window.localStorage.getItem(self.key)
         return None if value is None else str(value)
 
     def save(self, text: str) -> None:
-        self.window.localStorage.setItem(STORAGE_KEY, text)
+        self.window.localStorage.setItem(self.key, text)
 
 
-def default_storage():
+class MemoryStorage:
+    """Keeps the text while the program runs. For tests, which must not touch real saves."""
+
+    def __init__(self, text: str | None = None):
+        self.text = text
+
+    def load(self) -> str | None:
+        return self.text
+
+    def save(self, text: str) -> None:
+        self.text = text
+
+
+def default_storage(key: str = STORAGE_KEY):
     if sys.platform == "emscripten":
         import platform
 
-        return BrowserStorage(platform.window)
+        return BrowserStorage(platform.window, key)
     folder = pygame.system.get_pref_path("deuvarney", "Asteroids")
-    return FileStorage(Path(folder) / f"{STORAGE_KEY}.json")
+    return FileStorage(Path(folder) / f"{key}.json")
 
 
 class Scoreboard:

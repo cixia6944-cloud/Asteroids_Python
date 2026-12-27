@@ -40,11 +40,11 @@ class Assets:
     soundtrack_path: str
     sounds: dict[str, pygame.mixer.Sound]  # By the names in SOUND_VOLUMES.
 
-    def set_muted(self, muted: bool) -> None:
-        """Silence the music and every sound, or restore their volumes."""
+    def set_volumes(self, music: float, effects: float) -> None:
+        """Set the music and the sound effects, each from 0 to 1 (0 is silent)."""
         for name, sound in self.sounds.items():
-            sound.set_volume(0 if muted else SOUND_VOLUMES[name])
-        pygame.mixer.music.set_volume(0 if muted else 1.0)
+            sound.set_volume(SOUND_VOLUMES[name] * effects)
+        pygame.mixer.music.set_volume(music)
 
 
 def _image(name: str) -> pygame.Surface:

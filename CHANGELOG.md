@@ -7,6 +7,7 @@ To publish a release: change `version` in `pyproject.toml`, add a section here, 
 ## [Unreleased]
 
 ### Added
+- Muting with M is remembered between sessions.
 - The web version can be installed as an app and, after one visit, starts with no network connection.
 
 ## [0.2.0] - 2026-12-27
