@@ -509,3 +509,71 @@ def test_the_game_speaks_the_browsers_language_or_english(site, tmp_path, locale
         nearest = min(widths, key=lambda code: abs(widths[code] - measured))
         assert nearest == language, (measured, widths)
         browser.close()
+
+
+# A standard gamepad as a browser presents it, which only shows up once something is pressed.
+FAKE_GAMEPAD = """
+(() => {
+  const pad = {
+    id: 'Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)',
+    index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0],
+    buttons: Array.from({length: 17}, () => ({pressed: false, touched: false, value: 0})),
+  };
+  let plugged = false;
+  navigator.getGamepads = () => [plugged ? pad : null, null, null, null];
+  window.plugInGamepad = () => {
+    plugged = true;
+    window.dispatchEvent(Object.assign(new Event('gamepadconnected'), {gamepad: pad}));
+  };
+  window.holdGamepadButton = (index, down) => {
+    pad.buttons[index] = {pressed: down, touched: down, value: down ? 1 : 0};
+    pad.timestamp += 1;
+  };
+})();
+"""
+JOY_DPAD_RIGHT, JOY_A = 15, 0
+
+
+def strip_distance(first, second):
+    return sum(a != b for a, b in zip(first, second, strict=True))
+
+
+def test_a_gamepad_that_appears_after_the_game_loaded_is_noticed_and_used(site, tmp_path):
+    """pygbag's pygame has no controller module, only joysticks (measured), so the game reads the
+    browser's standard pad that way. The hints change when it is found and with each device."""
+    shot = tmp_path / "pad.png"
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        # Reduced motion holds the title prompt still, so its pixels can be compared.
+        page = browser.new_page(
+            viewport={"width": WIDTH, "height": HEIGHT}, reduced_motion="reduce"
+        )
+        page.add_init_script(FAKE_GAMEPAD)
+        load_game(page, site)
+        page.wait_for_timeout(1500)
+        keys = prompt_strip(page, shot)
+
+        page.evaluate("window.plugInGamepad()")
+        found = wait_until(page, lambda: strip_distance(prompt_strip(page, shot), keys) > 20, 8)
+        assert found, "the game never noticed the pad (its hint did not change)"
+        pad_hint = prompt_strip(page, shot)
+
+        page.keyboard.press("ArrowRight", delay=100)
+        assert wait_until(page, lambda: strip_distance(prompt_strip(page, shot), keys) < 20, 5), (
+            "using the keyboard did not bring the keyboard hints back"
+        )
+
+        page.evaluate(f"window.holdGamepadButton({JOY_DPAD_RIGHT}, true)")
+        page.wait_for_timeout(200)
+        page.evaluate(f"window.holdGamepadButton({JOY_DPAD_RIGHT}, false)")
+        assert wait_until(
+            page, lambda: strip_distance(prompt_strip(page, shot), pad_hint) < 20, 5
+        ), "a pad button press did not bring the pad hints back"
+
+        page.evaluate(f"window.holdGamepadButton({JOY_A}, true)")
+        page.wait_for_timeout(200)
+        page.evaluate(f"window.holdGamepadButton({JOY_A}, false)")
+        assert wait_until(
+            page, lambda: strip_distance(prompt_strip(page, shot), pad_hint) > 40, 5
+        ), "A on the pad did not start the game"
+        browser.close()
