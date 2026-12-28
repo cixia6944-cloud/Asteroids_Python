@@ -41,6 +41,9 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 | `src/asteroids/scores.py` | High score table, and the storage classes: a file on desktop, `localStorage` on web, memory for tests |
 | `src/asteroids/settings.py` | Player settings (sound on/off, music and effects volume), saved as JSON; no pygame |
 | `src/asteroids/i18n.py` | Every word the game draws, in English, Spanish, French, German and Portuguese; language detection; no pygame |
+| `src/asteroids/gamepad.py` | Controller buttons, axes, bindings, stick aim; no pygame |
+| `src/asteroids/controllers.py` | Glue between pygame's controller events and `gamepad.py` |
+| `src/asteroids/bindings_view.py` | The Controller screen's layout and drawing |
 | `src/asteroids/settings_view.py` | The settings screen's layout (used for drawing and for clicks) and drawing |
 | `src/asteroids/constants.py` | Tuning values and type aliases |
 | `src/asteroids/utils.py` | Vector, distance and rotation helpers |
@@ -77,7 +80,20 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 - It is a layer over the title or the pause screen (`settings_open`), not a `State`, so the game underneath stays as it was: a paused game stays paused. Esc closes it, not the pause.
 - `S` opens it, on the title and pause screens only (S is also a letter for high score initials, which is checked first). A button opens it by click or tap: `settings_rect` on the title, `pause_settings_rect` on the touch pause screen.
 - Rows are `ROWS` in `settings.py`; the layout in `settings_view.py` is the one source for drawing and hit tests. Left and right step without wrapping; Enter, and a click on the Sound row, flip or go round. A test fits every value between its arrows, so check it when adding a row or a longer value.
-- Not built from #47: turn sensitivity, ship choice and clearing scores here, and a gamepad.
+- A **Controller** row after the settings rows opens the bindings screen (`bindings_open`, a layer over the settings screen, like settings over the pause). Stick and turn speed (`CONTROLLER_ROWS`) are the first two rows of that screen, with arrows like the settings rows, above the controls, Reset and Back (`bindings_view.FIRST_CONTROL`, `RESET`, `BACK`).
+- Not built from #47: turn sensitivity, ship choice and clearing scores here.
+
+### Game controller
+- `gamepad.py` is pure: `Button`, `Axis`, `Control` (what a player can do), `Gamepad` (what is held) and `bind`/`clear`. `controllers.py` is the thin glue to `pygame._sdl2.controller` and must tolerate a build without it (the browser's may lack it; unchecked). `bindings_view.py` is the Controller screen.
+- Either stick **aims**: `Gamepad.aim` is the angle the stick points, and `apply_controls` turns the ship toward it with `aim_turn()` (a share of the gap each step, at least `AIM_TURN_MIN` and at most `AIM_TURN_STEP` degrees, scaled by `turn_factor(Settings.turn)`), so up and down on a stick are not thrust or shield. Those are buttons. SDL reports stick up as negative. Settings, Controller sets `stick` (`aim`, or `classic`: the left stick turns, thrusts and shields like the D-pad) and `turn` (1 to 9).
+- A released stick springs back through the middle and can swing past it, so its direction on the way back is noise. `Gamepad.tick()`, called once a step, notices a fast fall toward the middle and keeps the heading from a step ago (`STICK_RETREAT`, `STICK_EDGE`, `STICK_REGAIN`). It is judged per step, not per report, because the two axes of a stick arrive one at a time; and not near the edge, where the reach wobbles while turning. The tests feed it recorded shapes; tune with a real pad.
+- The hints follow the device used last (`last_device`, `use_device()`): a key or click in `run()` sets keyboard, a pad press or a pushed stick sets pad. It is not set in `handle_keydown`, because `press_key()` calls that for pad commands.
+- Triggers are axes; `Gamepad` turns them into the `LEFT_TRIGGER` and `RIGHT_TRIGGER` buttons (with two marks, so they do not flicker) so they can be bound like any other.
+- Bindings: each `Control` has one or two buttons (`Settings.bindings`, saved as button names; anything invalid gives the defaults). A button belongs to one control. `bind()` and `clear()` keep every control with at least one button; test_no_sequence_of_binds_breaks_the_rules tries everything. Fixed and not rebindable: A confirm, B back, X clear (on the Controller screen), the D-pad and left stick in menus.
+- B does not pause: the defaults were chosen after playing on a real Xbox Series X pad. Start is pause and start.
+- A controller has no key-up for menus, so `press_key()` does a key's press and lets go. Hints that name a button go through `tr()`, which fills `{button}` from the current bindings (`PAD_HINT_CONTROLS`).
+- macOS delivers controller events only to the focused window, unless `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1` is set. Fine for the game; it matters when probing from a script.
+- Not built: rumble, a gamepad on the web (unchecked), binding the sticks, a per-pad layout, and turn sensitivity.
 
 ### Extra lives
 Every score change goes through `AsteroidsGame.award()`, which gives a life for each multiple of `EXTRA_LIFE_EVERY` passed and starts the on-screen cue. Don't add to `score` directly. The threshold and the cue reset with `reset()`. The points table did not change, so `STORAGE_KEY` was not bumped.

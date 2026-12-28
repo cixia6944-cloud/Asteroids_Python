@@ -15,6 +15,7 @@ A Python implementation of the classic Asteroids game, built with pygame.
 * A recharging shield from level 2
 * A high score table, saved on your computer or in your browser
 * Touch controls for phones and tablets
+* Game controller support (an Xbox, PlayStation or Switch pad) with buttons you can change
 * Follows the system's reduced motion, contrast and forced colors settings in the browser
 * Installable from the browser, and playable offline after one visit
 * Music and sound effects, with volume settings that are remembered
@@ -37,6 +38,27 @@ Planned work is tracked in the [issues](https://github.com/deuvarney/Asteroids_P
 | Settings: sound on / off, music and effects volume, language | S on the title and pause screens, or click or tap Settings. Up / Down choose a row, Left / Right change it, Esc goes back |
 | Enter initials for a high score | Letters or numbers, then Enter |
 | Leave the game over screen | Click or Enter |
+
+### Game controller
+Plug in or pair an Xbox, PlayStation or Switch controller and the game notices it (the on-screen hints change to name its buttons). Names below are the Xbox ones; Back is the small button on the left (View).
+
+| Action | Default button |
+|---|---|
+| Point the ship | Either stick: the ship faces the way the stick points, at once |
+| Rotate | D-pad left / right |
+| Thrust | Right trigger, or D-pad up |
+| Shield (from level 2) | X, or left trigger |
+| Fire | A, or right bumper |
+| Pause / resume, and start the game | Start |
+| Quit to the title screen (while paused) | Back |
+| Settings | Y (on the title and pause screens) |
+| Sound on / off | Press in the right stick |
+| Menus | D-pad or left stick to move, A to choose, B to go back |
+| Enter initials | D-pad up / down picks a letter, A adds it, B erases, Start saves |
+
+B never pauses. In Settings, Controller you can also choose how a stick works: **Aim** (the default) or **Classic** (the left stick turns, thrusts with up and raises the shield with down, like the D-pad), and set the turn speed from 1 to 9 (5 is the default; each four steps doubles or halves the speed, so a half turn takes about a quarter of a second at 5). The ship takes the way a stick points a moment after you push it, and ignores the swing of a stick that is let go.
+
+To change a button, open Settings, choose Controller, pick a slot (each control has two) and press the new button; X clears a slot. Every control keeps at least one button, and a button belongs to one control, so a button already in use is moved to the new one when that leaves the old one with another button, and refused when it would not. Reset to default puts it all back. This screen also works with the keyboard and mouse. The on-screen hints follow whichever of the keyboard and the controller you used last. Controllers work on the desktop; whether the browser version sees one depends on the browser and has not been checked.
 
 ### Touch controls
 ![The touch buttons: left and thrust held](docs/touch-controls.jpg)

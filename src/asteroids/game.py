@@ -6,7 +6,7 @@ from enum import Enum, auto
 import pygame
 from pygame import Surface
 
-from asteroids import settings_view
+from asteroids import bindings_view, settings_view
 from asteroids.assets import load_assets
 from asteroids.constants import (
     ASTEROID_MAX_SPEED,
@@ -43,15 +43,29 @@ from asteroids.constants import (
     TOUCH_TAP_DISTANCE,
     WIDTH,
 )
+from asteroids.controllers import Controllers
 from asteroids.dev import DevOptions, clamp_level
 from asteroids.entities.asteroid import Asteroid
 from asteroids.entities.ship import Ship
 from asteroids.entities.sprite import Sprite
+from asteroids.gamepad import (
+    CONTROLS,
+    MAX_SLOTS,
+    Command,
+    Control,
+    aim_turn,
+    bind,
+    clear,
+    default_bindings,
+    turn_factor,
+)
 from asteroids.i18n import resolve, system_language, t
 from asteroids.levels import BREAKS_INTO, LARGE, SIZES, AsteroidSize, level
 from asteroids.motion import prefers_reduced_motion
 from asteroids.scores import INITIALS_LENGTH, Entry, Scoreboard, default_storage
 from asteroids.settings import (
+    AIM,
+    CONTROLLER_ROWS,
     ROWS,
     SETTINGS_KEY,
     SOUND,
@@ -60,6 +74,7 @@ from asteroids.settings import (
     load_settings,
     save_settings,
 )
+from asteroids.settings_view import MIDDLE, RIGHT
 from asteroids.touch import Action, TouchPad, is_touch_device
 from asteroids.touch_view import make_button_images
 from asteroids.utils import dist, wrapped_dist
@@ -67,8 +82,30 @@ from asteroids.utils import dist, wrapped_dist
 PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
 ENTER_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
 QUIT_RUN_KEY = pygame.K_q  # Only while paused.
+# The control whose button a hint names, as {button}.
+PAD_HINT_CONTROLS = {
+    "title.settings_pad": Control.SETTINGS,
+    "hud.sound_off_pad": Control.MUTE,
+    "pause.pad_resume": Control.PAUSE,
+    "pause.pad_settings": Control.SETTINGS,
+    "pause.pad_quit": Control.QUIT,
+    "over.save_pad": Control.PAUSE,
+}
 MUTE_KEY = pygame.K_m
 SETTINGS_KEY_OPEN = pygame.K_s  # On the title and pause screens.
+# The letters a controller can pick for high score initials, with the up and down buttons.
+PAD_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+# What each controller command does in the menus, as the key that does the same.
+PAD_MENU_KEYS = {
+    Command.UP: pygame.K_UP,
+    Command.DOWN: pygame.K_DOWN,
+    Command.LEFT: pygame.K_LEFT,
+    Command.RIGHT: pygame.K_RIGHT,
+    Command.CONFIRM: pygame.K_RETURN,
+    Command.PAUSE: pygame.K_RETURN,  # On the title and game over screens: Start starts.
+    Command.SETTINGS: pygame.K_s,
+    Command.MUTE: pygame.K_m,
+}
 TOUCH_KEY = pygame.K_t  # Shows or hides the touch controls.
 # The keys that the touch buttons stand in for.
 TOUCH_KEYS = {
@@ -121,6 +158,10 @@ class AsteroidsGame:
         self.splash_rect.center = (WIDTH // 2, HEIGHT // 2)
         # The touch controls appear on a touch screen, or after the first touch anywhere else.
         self.touch_enabled = self.dev.touch or is_touch_device()
+        self.controllers = Controllers()
+        # Which of the keyboard and the controller was used last, so the hints follow the player.
+        self.last_device = "pad"
+        self.pad_letter = 0  # The letter a controller is about to add to the initials.
         # Decorative pulsing and blinking hold still when the system asks for less motion.
         self.reduce_motion = prefers_reduced_motion()
         self.pad = TouchPad()
@@ -139,6 +180,13 @@ class AsteroidsGame:
         self.settings_open = False
         self.settings_row = 0
         self.settings_layout = settings_view.make_layout((WIDTH, HEIGHT))
+        # The Controller screen, a layer over the settings screen.
+        self.bindings_open = False
+        self.bindings_row = 0
+        self.bindings_slot = 0
+        self.listening = False  # Waiting for the button to put in the chosen slot.
+        self.bindings_message: str | None = None
+        self.bindings_layout = bindings_view.make_layout((WIDTH, HEIGHT))
         self.settings_rect = pygame.Rect(0, 0, 200, 40)  # On the title screen, at the top.
         self.settings_rect.center = (WIDTH // 2, 36)
         self.pause_settings_rect = self.quit_rect.copy()  # On the touch pause screen, under quit.
@@ -283,6 +331,7 @@ class AsteroidsGame:
         if not self.dev.enabled:
             entry = self.scoreboard.add(self.score, self.level.number)
             self.new_entry = self.last_entry = entry
+            self.pad_letter = 0
         self.play("high_score" if self.new_entry else "game_over")
 
     def type_initials(self, key: int):
@@ -342,13 +391,35 @@ class AsteroidsGame:
     def muted(self) -> bool:
         return self.settings.muted
 
+    @property
+    def input_kind(self) -> str:
+        """Which controls the hints talk about: touch if it is on, else whichever of the controller
+        and the keyboard was used last (the keyboard if there is no controller)."""
+        if self.touch_enabled:
+            return "touch"
+        return "pad" if self.pad_connected and self.last_device == "pad" else "keys"
+
+    def use_device(self, device: str):
+        """The player used the "keys" or the "pad": show that one's hints from now on."""
+        if device == self.last_device:
+            return
+        self.last_device = device
+        self.splash_panel = self.make_splash_panel()  # Its hint is part of the picture.
+
     def tr(self, key: str, **values: object) -> str:
         """A piece of text in the language in use."""
+        if key in PAD_HINT_CONTROLS:  # The hints name whatever buttons are bound now.
+            values.setdefault("button", self.pad_label(PAD_HINT_CONTROLS[key]))
+        if key == "title.hint_pad":
+            values.setdefault("settings", self.pad_label(Control.SETTINGS))
+            values.setdefault("mute", self.pad_label(Control.MUTE))
         return t(self.language, key, **values)
 
     def apply_settings(self):
         """Hand the settings to the things they change. Call after every change."""
         self.assets.set_volumes(self.settings.music_volume, self.settings.effects_volume)
+        self.controllers.pad.bindings = dict(self.settings.bindings)
+        self.controllers.pad.stick_aims = self.settings.stick == AIM
         language = resolve(self.settings.language, self.system_language)
         if language != self.language:
             self.language = language
@@ -373,8 +444,121 @@ class AsteroidsGame:
         self.settings_open = False
         self.play("confirm")
 
+    # The Controller screen
+
+    def open_bindings(self):
+        self.bindings_open = True
+        self.bindings_row = 0
+        self.bindings_slot = 0
+        self.listening = False
+        self.bindings_message = None
+        self.play("confirm")
+
+    def close_bindings(self):
+        self.bindings_open = False
+        self.listening = False
+        self.bindings_message = None
+        self.play("confirm")
+
+    def change_bindings(self, bindings):
+        self.settings.bindings = bindings
+        self.apply_settings()
+        save_settings(self.settings_storage, self.settings)
+        self.splash_panel = self.make_splash_panel()  # Its hint names the buttons.
+
+    def start_listening(self):
+        self.listening = True
+        self.bindings_message = None
+        self.controllers.pad.take_pressed()  # Only a press from now on counts.
+
+    def bind_pressed(self, button):
+        """The button the player pressed while the screen was waiting for one."""
+        control = self.row_control()
+        if control is None:
+            return
+        self.listening = False
+        if self.settings.bindings[control][self.bindings_slot : self.bindings_slot + 1] == (
+            button,
+        ):
+            return  # The same button again: leave it as it was.
+        bindings, refused = bind(self.settings.bindings, control, self.bindings_slot, button)
+        if refused is not None:
+            self.bindings_message = self.tr("bind.needs_one")
+            self.play("menu_move")
+            return
+        self.bindings_message = None
+        self.change_bindings(bindings)
+        self.play("confirm")
+
+    def row_control(self) -> Control | None:
+        """The control on the chosen row of the Controller screen, if it is a control's row."""
+        index = self.bindings_row - bindings_view.FIRST_CONTROL
+        return CONTROLS[index] if 0 <= index < len(CONTROLS) else None
+
+    def clear_binding(self):
+        control = self.row_control()
+        if control is None:
+            return
+        bindings, cleared = clear(self.settings.bindings, control, self.bindings_slot)
+        if cleared:
+            self.bindings_message = None
+            self.change_bindings(bindings)
+        elif self.bindings_slot < len(self.settings.bindings[control]):
+            self.bindings_message = self.tr("bind.needs_one")  # It is the only one.
+        self.play("menu_move")
+
+    def handle_bindings_key(self, key: int):
+        if self.listening:
+            if key == pygame.K_ESCAPE:
+                self.listening = False
+            return
+        rows = bindings_view.BACK + 1
+        if key == pygame.K_ESCAPE:
+            self.close_bindings()
+        elif key in (pygame.K_UP, pygame.K_DOWN):
+            self.bindings_row = (self.bindings_row + (1 if key == pygame.K_DOWN else -1)) % rows
+            self.bindings_message = None
+            self.play("menu_move")
+        elif key in (pygame.K_LEFT, pygame.K_RIGHT):
+            step = 1 if key == pygame.K_RIGHT else -1
+            if self.bindings_row < bindings_view.FIRST_CONTROL:
+                self.change_setting(CONTROLLER_ROWS[self.bindings_row], step)
+                self.play("menu_move")
+            elif self.row_control() is not None:
+                self.bindings_slot = min(max(self.bindings_slot + step, 0), MAX_SLOTS - 1)
+                self.play("menu_move")
+        elif key in (pygame.K_DELETE, pygame.K_BACKSPACE):
+            self.clear_binding()
+        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+            self.activate_bindings_row()
+
+    def activate_bindings_row(self):
+        if self.bindings_row < bindings_view.FIRST_CONTROL:
+            self.change_setting(CONTROLLER_ROWS[self.bindings_row], 1, wrap=True)
+        elif self.bindings_row == bindings_view.BACK:
+            self.close_bindings()
+        elif self.bindings_row == bindings_view.RESET:
+            self.bindings_message = None
+            self.change_bindings(default_bindings())
+            self.play("confirm")
+        else:
+            self.start_listening()
+
+    def handle_bindings_click(self, pos):
+        self.listening = False  # A click answers nothing: it cancels.
+        target = bindings_view.hit(self.bindings_layout, pos)
+        if target is None:
+            return
+        self.bindings_row, part = target
+        if isinstance(part, int):
+            self.bindings_slot = part
+        elif self.bindings_row < bindings_view.FIRST_CONTROL and part != MIDDLE:
+            self.change_setting(CONTROLLER_ROWS[self.bindings_row], 1 if part == RIGHT else -1)
+            return
+        self.activate_bindings_row()
+
     def move_settings_row(self, step: int):
-        self.settings_row = (self.settings_row + step) % (len(ROWS) + 1)
+        self.settings_row = (self.settings_row + step) % (settings_view.BACK + 1)
         self.play("menu_move")
 
     def adjust_settings_row(self, step: int, wrap: bool = False):
@@ -395,6 +579,8 @@ class AsteroidsGame:
         elif key in ENTER_KEYS:
             if self.settings_row == settings_view.BACK:
                 self.close_settings()
+            elif self.settings_row == settings_view.CONTROLLER:
+                self.open_bindings()
             else:
                 self.adjust_settings_row(1, wrap=True)
         elif key == MUTE_KEY:
@@ -408,6 +594,8 @@ class AsteroidsGame:
         self.settings_row = row
         if row == settings_view.BACK:
             self.close_settings()
+        elif row == settings_view.CONTROLLER:
+            self.open_bindings()
         elif part == settings_view.LEFT:
             self.adjust_settings_row(-1)
         elif part == settings_view.RIGHT:
@@ -415,17 +603,109 @@ class AsteroidsGame:
         elif ROWS[row] == SOUND:
             self.adjust_settings_row(1, wrap=True)  # Anywhere on the switch flips it.
 
+    @property
+    def pad_connected(self) -> bool:
+        return self.controllers.connected
+
+    def handle_controller_event(self, event):
+        commands, changed = self.controllers.handle(event)
+        pressed = self.controllers.pad.take_pressed()
+        if commands or pressed is not None or self.controllers.pad.aim is not None:
+            self.use_device("pad")  # A real press or push, not a resting stick's noise.
+        if changed:
+            # The hints on the title panel change with whether a controller is there.
+            self.splash_panel = self.make_splash_panel()
+            self.held_keys.clear()
+        if self.listening and pressed is not None:
+            self.bind_pressed(pressed)  # The press is the answer, not a command.
+            return
+        for command in commands:
+            self.handle_pad_command(command)
+
+    def press_key(self, key: int):
+        """Do what pressing a key does, without leaving it held, as a controller has no key-up."""
+        self.handle_keydown(pygame.event.Event(pygame.KEYDOWN, key=key))
+        self.held_keys.discard(key)
+
+    def pad_label(self, control: Control) -> str:
+        """The name of the button bound to a control, for the hints on screen."""
+        return bindings_view.label(self.settings.bindings[control][0])
+
+    def handle_pad_command(self, command: Command):
+        """A controller button went down. What it does depends on the screen."""
+        if self.new_entry:
+            self.handle_pad_initials(command)
+        elif self.bindings_open:
+            keys = {
+                Command.BACK: pygame.K_ESCAPE,
+                Command.CLEAR: pygame.K_DELETE,
+                Command.CONFIRM: pygame.K_RETURN,
+                Command.UP: pygame.K_UP,
+                Command.DOWN: pygame.K_DOWN,
+                Command.LEFT: pygame.K_LEFT,
+                Command.RIGHT: pygame.K_RIGHT,
+            }
+            if command in keys:
+                self.press_key(keys[command])
+        elif self.settings_open:
+            if command in (Command.BACK, Command.PAUSE):
+                self.close_settings()
+            elif command in PAD_MENU_KEYS:
+                self.press_key(PAD_MENU_KEYS[command])
+        elif self.state is State.PLAYING:
+            # Only the bound buttons act in play: B and A are for menus.
+            if command is Command.FIRE:
+                self.press_key(pygame.K_SPACE)
+            elif command is Command.PAUSE:
+                self.press_key(pygame.K_p)
+            elif command is Command.MUTE:
+                self.press_key(pygame.K_m)
+        elif self.state is State.PAUSED:
+            if command in (Command.CONFIRM, Command.PAUSE):
+                self.press_key(pygame.K_p)
+            elif command is Command.QUIT:
+                self.press_key(pygame.K_q)
+            elif command in (Command.SETTINGS, Command.MUTE):
+                self.press_key(PAD_MENU_KEYS[command])
+        elif command in PAD_MENU_KEYS:  # The title and game over screens.
+            self.press_key(PAD_MENU_KEYS[command])
+
+    def handle_pad_initials(self, command: Command):
+        """Typing high score initials with a controller: up and down pick a letter, A adds it,
+        B takes one back, and Start saves. A on a full set of initials saves too."""
+        entry = self.new_entry
+        if entry is None:
+            return
+        if command in (Command.UP, Command.DOWN):
+            step = 1 if command is Command.UP else -1
+            self.pad_letter = (self.pad_letter + step) % len(PAD_LETTERS)
+            self.play("menu_move")
+        elif command is Command.CONFIRM:
+            if len(entry.initials) >= INITIALS_LENGTH:
+                self.confirm_initials()
+            else:
+                self.type_initials(ord(PAD_LETTERS[self.pad_letter].lower()))
+        elif command is Command.BACK:
+            self.type_initials(pygame.K_BACKSPACE)
+        elif command is Command.PAUSE:
+            self.confirm_initials()
+
     def handle_focus_lost(self):
         """Pause when the window is left, so nothing happens while nobody is watching."""
         # The releases of any keys still held may never arrive.
         self.held_keys.clear()
         self.release_touches()
+        self.controllers.pad.clear()
+        self.listening = False
         if self.state is State.PLAYING:
             self.toggle_pause()
 
     def handle_keydown(self, event):
         if self.new_entry:
             self.type_initials(event.key)
+            return
+        if self.bindings_open:
+            self.handle_bindings_key(event.key)
             return
         if self.settings_open:
             self.handle_settings_key(event.key)
@@ -470,10 +750,19 @@ class AsteroidsGame:
 
     def is_held(self, key: int) -> bool:
         """Whether a key is down, or a touch button standing in for it is."""
-        return key in self.held_keys or any(TOUCH_KEYS.get(a) == key for a in self.pad.held)
+        held = self.pad.held | self.controllers.pad.held
+        return key in self.held_keys or any(TOUCH_KEYS.get(a) == key for a in held)
 
     def apply_controls(self):
         turn = self.is_held(pygame.K_LEFT) - self.is_held(pygame.K_RIGHT)
+        self.controllers.pad.tick()
+        aim = self.controllers.pad.aim
+        if aim is not None:
+            # A pushed stick turns the ship, the short way round and quickly, to where it points.
+            self.my_ship.angle = aim_turn(
+                self.my_ship.angle, round(aim), turn_factor(self.settings.turn)
+            )
+            turn = 0
         self.my_ship.set_turn(turn)
         self.my_ship.set_thrust(self.is_held(pygame.K_UP), self.assets.sounds["thrust"])
 
@@ -499,6 +788,8 @@ class AsteroidsGame:
         """A click or a tap."""
         if self.new_entry:
             self.confirm_initials()
+        elif self.bindings_open:
+            self.handle_bindings_click(pos)
         elif self.settings_open:
             self.handle_settings_click(pos)
         elif self.state is State.GAME_OVER:
@@ -729,7 +1020,9 @@ class AsteroidsGame:
         if self.state is State.PLAYING and self.extra_life_steps:
             self.draw_extra_life()
 
-        if self.settings_open:
+        if self.bindings_open:
+            self.draw_bindings()
+        elif self.settings_open:
             self.draw_settings()
         elif self.state is State.TITLE:
             self.draw_splash()
@@ -744,6 +1037,14 @@ class AsteroidsGame:
             self.draw_dev_info()
 
     def draw_pause(self):
+        if self.input_kind == "pad":
+            self.draw_message(
+                self.tr("pause.title"),
+                self.tr("pause.pad_resume"),
+                self.tr("pause.pad_settings"),
+                self.tr("pause.pad_quit"),
+            )
+            return
         if not self.touch_enabled:
             self.draw_message(
                 self.tr("pause.title"),
@@ -762,8 +1063,32 @@ class AsteroidsGame:
 
     def draw_settings_button(self):
         pygame.draw.rect(self.screen, (*CYAN, 255), self.settings_rect, width=2, border_radius=12)
-        label = self.tr("title.settings_touch" if self.touch_enabled else "title.settings")
+        label = self.tr(
+            {
+                "touch": "title.settings_touch",
+                "pad": "title.settings_pad",
+                "keys": "title.settings",
+            }[self.input_kind]
+        )
         self.draw_centered(self.small_font, label, self.settings_rect.centery, WHITE)
+
+    def draw_bindings(self):
+        self.screen.blit(self.shade, (0, 0))
+        fonts = {"label": self.label_font, "font": self.font, "small": self.small_font}
+        hint = self.tr("bind.hint_pad" if self.input_kind == "pad" else "bind.hint_key")
+        bindings_view.draw(
+            self.screen,
+            self.bindings_layout,
+            self.settings,
+            self.bindings_row,
+            self.bindings_slot,
+            self.listening,
+            self.bindings_message,
+            self.tr("bind.aim"),
+            hint,
+            fonts,
+            self.language,
+        )
 
     def draw_settings(self):
         self.screen.blit(self.shade, (0, 0))
@@ -839,7 +1164,8 @@ class AsteroidsGame:
             if self.shield_unlocked:
                 self.draw_shield_meter()
         if self.muted:
-            text = self.small_font.render(self.tr("hud.sound_off"), True, WHITE)
+            sound_off = "hud.sound_off_pad" if self.input_kind == "pad" else "hud.sound_off"
+            text = self.small_font.render(self.tr(sound_off), True, WHITE)
             corner = (right, HEIGHT - HUD_MARGIN_Y)
             self.screen.blit(text, text.get_rect(bottomright=corner))
 
@@ -887,7 +1213,11 @@ class AsteroidsGame:
         panel.blit(glow, glow.get_rect(center=center))
         panel.blit(title, title.get_rect(center=center))
 
-        hint = self.tr("title.hint_touch" if self.touch_enabled else "title.hint")
+        hint = self.tr(
+            {"touch": "title.hint_touch", "pad": "title.hint_pad", "keys": "title.hint"}[
+                self.input_kind
+            ]
+        )
         text = self.small_font.render(hint, True, (150, 175, 210))
         panel.blit(text, text.get_rect(center=(area.centerx, area.height - 22)))
         return panel
@@ -899,16 +1229,25 @@ class AsteroidsGame:
         self.screen.blit(ship, ship.get_rect(center=(WIDTH // 2, middle)))
         self.draw_centered(self.label_font, f"<   {self.ship_name.upper()}   >", middle + 60, CYAN)
         # The prompt breathes slowly to draw the eye.
-        words = self.tr("title.start_touch" if self.touch_enabled else "title.start")
+        words = self.tr(
+            {"touch": "title.start_touch", "pad": "title.start_pad", "keys": "title.start"}[
+                self.input_kind
+            ]
+        )
         prompt = self.label_font.render(words, True, TITLE_COLOR)
         prompt.set_alpha(255 if self.reduce_motion else 175 + int(80 * math.sin(self.time / 20)))
         self.screen.blit(prompt, prompt.get_rect(center=(WIDTH // 2, middle + 100)))
 
     def draw_game_over(self):
         if self.new_entry:
-            typed = self.new_entry.initials.ljust(INITIALS_LENGTH, "_")
+            initials = self.new_entry.initials
+            if self.input_kind == "pad" and len(initials) < INITIALS_LENGTH:
+                initials += PAD_LETTERS[self.pad_letter]  # The letter that A would add.
+            typed = initials.ljust(INITIALS_LENGTH, "_")
             reached = self.tr("over.reached", score=self.score, level=self.level.number)
-            save = "over.save_touch" if self.touch_enabled else "over.save_key"
+            save = {"touch": "over.save_touch", "pad": "over.save_pad", "keys": "over.save_key"}[
+                self.input_kind
+            ]
             self.draw_message(
                 self.tr("over.new_high"),
                 reached,
@@ -917,7 +1256,11 @@ class AsteroidsGame:
             )
         else:
             reached = self.tr("over.reached", score=self.score, level=self.level.number)
-            leave = self.tr("over.leave_touch" if self.touch_enabled else "over.leave_key")
+            leave = self.tr(
+                {"touch": "over.leave_touch", "pad": "over.leave_pad", "keys": "over.leave_key"}[
+                    self.input_kind
+                ]
+            )
             self.draw_message(self.tr("over.title"), reached, leave)
         self.draw_scores(400)
 
@@ -979,14 +1322,18 @@ class AsteroidsGame:
                 elif event.type == pygame.WINDOWFOCUSLOST:
                     self.handle_focus_lost()
                 elif event.type == pygame.KEYDOWN:
+                    self.use_device("keys")
                     self.handle_keydown(event)
                 elif event.type == pygame.KEYUP:
                     self.handle_keyup(event)
                 elif event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
                     self.handle_finger(event)
+                elif self.controllers.handles(event):
+                    self.handle_controller_event(event)
                 elif event.type == pygame.MOUSEBUTTONUP:
                     # A touch arrives as a finger and as a mouse click: only the finger is used.
                     if not getattr(event, "touch", False):
+                        self.use_device("keys")
                         self.handle_mouseclick(pygame.mouse.get_pos())
 
             self.advance(self.clock.tick(FPS))

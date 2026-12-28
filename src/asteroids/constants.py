@@ -51,6 +51,17 @@ SHIP_THRUST_FADE_IN_TIME = 500
 SHIP_THRUST_FADE_OUT_TIME = 1000
 SHIP_THRUST_MULTIPLIER = 0.1
 SHIP_TURN_SPEED = 2
+# Pointing a stick turns the ship toward it, the short way round, each step by a share of what is
+# left (so a small change eases in rather than jumping), but by at least AIM_TURN_MIN degrees (so
+# it still arrives) and at most AIM_TURN_STEP (so a half turn takes about a quarter of a second).
+AIM_TURN_STEP = 45
+AIM_TURN_MIN = 1.5
+AIM_TURN_EASE = 0.25
+# The turn speed setting: whole steps, the middle one is the tuning above, and each four steps up or
+# down doubles or halves the speed.
+TURN_SPEED_MIN = 1
+TURN_SPEED_MAX = 9
+TURN_SPEED_DEFAULT = 5
 SHIP_VELOCITY_MULTIPLIER = 0.98
 
 

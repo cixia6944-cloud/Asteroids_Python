@@ -6,9 +6,17 @@ damaged, so an old save never breaks a new version.
 
 import json
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
+from asteroids.constants import TURN_SPEED_DEFAULT, TURN_SPEED_MAX, TURN_SPEED_MIN
+from asteroids.gamepad import (
+    CONTROLS,
+    Bindings,
+    Button,
+    default_bindings,
+    valid_bindings,
+)
 from asteroids.i18n import AUTO, LANGUAGES, language_name
 
 # Bump the version if a field changes meaning, so old saves are not misread.
@@ -19,15 +27,27 @@ SOUND = "sound"  # The on/off switch; off is the same as muting with M.
 MUSIC = "music"
 EFFECTS = "effects"
 LANGUAGE = "language"
+STICK = "stick"  # What a controller's stick does: point the ship, or the classic turn and thrust.
+TURN = "turn"  # How fast the ship turns toward a stick.
 ROWS = (SOUND, MUSIC, EFFECTS, LANGUAGE)
+CONTROLLER_ROWS = (STICK, TURN)  # Set on the Controller screen, with the buttons.
 # The text of each row's label, by key (see i18n.py).
 LABEL_KEYS = {
     SOUND: "settings.sound",
     MUSIC: "settings.music",
     EFFECTS: "settings.effects",
     LANGUAGE: "settings.language",
+    STICK: "settings.stick",
+    TURN: "settings.turn",
 }
+# The whole-number rows and their lowest and highest values.
+RANGES = {MUSIC: (0, MAX_VOLUME), EFFECTS: (0, MAX_VOLUME), TURN: (TURN_SPEED_MIN, TURN_SPEED_MAX)}
 LANGUAGE_CHOICES = (AUTO, *LANGUAGES)  # Auto first: it follows the browser or system.
+AIM, CLASSIC = "aim", "classic"
+STICK_CHOICES = (AIM, CLASSIC)
+# The rows that go through a list of named choices, and the words for each choice.
+CHOICES = {LANGUAGE: LANGUAGE_CHOICES, STICK: STICK_CHOICES}
+STICK_KEYS = {AIM: "settings.stick_aim", CLASSIC: "settings.stick_classic"}
 
 
 class Storage(Protocol):
@@ -41,6 +61,9 @@ class Settings:
     music: int = MAX_VOLUME
     effects: int = MAX_VOLUME
     language: str = AUTO
+    stick: str = AIM
+    turn: int = TURN_SPEED_DEFAULT
+    bindings: Bindings = field(default_factory=default_bindings)  # Controller buttons.
 
     @property
     def music_volume(self) -> float:
@@ -54,7 +77,7 @@ class Settings:
         """What a row holds: whether sound is on, a volume step, or a language choice."""
         if name == SOUND:
             return not self.muted
-        if name in (MUSIC, EFFECTS, LANGUAGE):
+        if name in (*RANGES, *CHOICES):
             return getattr(self, name)
         raise ValueError(f"no such setting: {name}")
 
@@ -65,6 +88,8 @@ class Settings:
             return translate("settings.on" if value else "settings.off")
         if name == LANGUAGE:
             return language_name(str(value), language)
+        if name == STICK:
+            return translate(STICK_KEYS[str(value)])
         return str(value)
 
     def can_decrease(self, name: str) -> bool:
@@ -73,16 +98,16 @@ class Settings:
         if isinstance(value, bool):
             return value
         if isinstance(value, str):
-            return LANGUAGE_CHOICES.index(value) > 0
-        return value > 0
+            return CHOICES[name].index(value) > 0
+        return value > RANGES[name][0]
 
     def can_increase(self, name: str) -> bool:
         value = self.value(name)
         if isinstance(value, bool):
             return not value
         if isinstance(value, str):
-            return LANGUAGE_CHOICES.index(value) < len(LANGUAGE_CHOICES) - 1
-        return value < MAX_VOLUME
+            return CHOICES[name].index(value) < len(CHOICES[name]) - 1
+        return value < RANGES[name][1]
 
     def adjust(self, name: str, step: int, wrap: bool = False) -> None:
         """Change one setting. Left and right (step -1, +1) stop at the ends; Enter and clicks
@@ -91,24 +116,34 @@ class Settings:
             # Flipping: sound becomes on exactly when it was muted.
             on = self.muted if wrap else step > 0
             self.muted = not on
-        elif name in (MUSIC, EFFECTS):
-            volume = getattr(self, name) + step
+        elif name in RANGES:
+            low, high = RANGES[name]
+            number = getattr(self, name) + step
             if wrap:
-                volume %= MAX_VOLUME + 1
-            setattr(self, name, min(max(volume, 0), MAX_VOLUME))
-        elif name == LANGUAGE:
-            index = LANGUAGE_CHOICES.index(self.language) + step
-            index = (
-                index % len(LANGUAGE_CHOICES)
-                if wrap
-                else min(max(index, 0), len(LANGUAGE_CHOICES) - 1)
-            )
-            self.language = LANGUAGE_CHOICES[index]
+                number = low + (number - low) % (high - low + 1)
+            setattr(self, name, min(max(number, low), high))
+        elif name in CHOICES:
+            choices = CHOICES[name]
+            index = choices.index(getattr(self, name)) + step
+            index = index % len(choices) if wrap else min(max(index, 0), len(choices) - 1)
+            setattr(self, name, choices[index])
         else:
             raise ValueError(f"no such setting: {name}")
 
     def to_json(self) -> str:
-        return json.dumps(asdict(self))
+        data: dict[str, object] = {
+            "muted": self.muted,
+            "music": self.music,
+            "effects": self.effects,
+            "language": self.language,
+            "stick": self.stick,
+            "turn": self.turn,
+            "bindings": {
+                control.name: [button.name for button in buttons]
+                for control, buttons in self.bindings.items()
+            },
+        }
+        return json.dumps(data)
 
     @classmethod
     def from_json(cls, text: str | None) -> "Settings":
@@ -124,13 +159,29 @@ class Settings:
             settings.muted = data["muted"]
         if data.get("language") in LANGUAGE_CHOICES:
             settings.language = data["language"]
-        for name in (MUSIC, EFFECTS):
-            volume = data.get(name)
+        if data.get("stick") in STICK_CHOICES:
+            settings.stick = data["stick"]
+        settings.bindings = _read_bindings(data.get("bindings"))
+        for name, (low, high) in RANGES.items():
+            number = data.get(name)
             # bool is an int in Python, but True is not a volume.
-            if isinstance(volume, int) and not isinstance(volume, bool):
-                if 0 <= volume <= MAX_VOLUME:
-                    setattr(settings, name, volume)
+            if isinstance(number, int) and not isinstance(number, bool) and low <= number <= high:
+                setattr(settings, name, number)
         return settings
+
+
+def _read_bindings(saved: object) -> Bindings:
+    """Saved controller bindings, or the defaults if anything about them is wrong (a button
+    that does not exist, a control with none, a button used twice)."""
+    if not isinstance(saved, dict):
+        return default_bindings()
+    try:
+        bindings = {
+            control: tuple(Button[name] for name in saved[control.name]) for control in CONTROLS
+        }
+    except (KeyError, TypeError):
+        return default_bindings()
+    return bindings if valid_bindings(bindings) else default_bindings()
 
 
 def load_settings(storage: Storage) -> Settings:

@@ -47,6 +47,21 @@ def no_real_settings(monkeypatch):
     monkeypatch.setattr("asteroids.game.default_storage", lambda key=None: MemoryStorage())
 
 
+@pytest.fixture(autouse=True)
+def no_real_controllers(monkeypatch):
+    """Whether a controller is plugged into the machine running the tests must not matter."""
+    monkeypatch.setattr("asteroids.controllers.sdl_controller", None)
+
+
+@pytest.fixture(autouse=True)
+def no_native_music_pause(monkeypatch):
+    """Pausing music under SDL's dummy audio driver sometimes blocks for good (issue #69), which
+    stalled the suite on CI and here. Nothing asserts on the pause itself, only on the game state
+    that comes with it, so the native call is replaced with one that does nothing."""
+    monkeypatch.setattr(pygame.mixer.music, "pause", lambda: None)
+    monkeypatch.setattr(pygame.mixer.music, "unpause", lambda: None)
+
+
 @pytest.fixture
 def game(tmp_path):
     random.seed(1)
