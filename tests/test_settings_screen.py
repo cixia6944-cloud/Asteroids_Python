@@ -8,7 +8,17 @@ import pytest
 from asteroids import settings_view
 from asteroids.constants import HEIGHT, WIDTH
 from asteroids.game import State
-from asteroids.settings import EFFECTS, MAX_VOLUME, MUSIC, ROWS, SOUND, Settings
+from asteroids.i18n import LANGUAGES, t
+from asteroids.settings import (
+    EFFECTS,
+    LABEL_KEYS,
+    LANGUAGE_CHOICES,
+    MAX_VOLUME,
+    MUSIC,
+    ROWS,
+    SOUND,
+    Settings,
+)
 
 MIN_TOUCH_TARGET = 44  # Pixels in the game's own 800 x 600; a finger needs about this much.
 
@@ -67,25 +77,28 @@ def test_the_arrows_and_the_back_button_are_big_enough_for_a_finger(game):
 
 
 def test_every_value_every_row_can_show_fits_between_its_arrows(game):
-    """Each value, not just the first: a long one ran into the arrows once."""
+    """Each value in each language, not just the first: a long one ran into the arrows once."""
     longest = 0
-    for muted, music, effects in itertools.product(
-        (False, True), range(MAX_VOLUME + 1), (0, MAX_VOLUME)
-    ):
-        settings = Settings(muted=muted, music=music, effects=effects)
+    states = itertools.product(
+        (False, True), range(MAX_VOLUME + 1), (0, MAX_VOLUME), LANGUAGE_CHOICES
+    )
+    for muted, music, effects, choice in states:
+        settings = Settings(muted=muted, music=music, effects=effects, language=choice)
+        for language in LANGUAGES:
+            for name, part in zip(ROWS, game.settings_layout.rows, strict=True):
+                words = settings.text(name, language, lambda key, lang=language: t(lang, key))
+                width = game.label_font.size(words)[0]
+                longest = max(longest, width)
+                assert width <= part.value.width - 16, f"{words!r} for {name} in {language}"
+    assert longest > 100, "the language names were measured"
+
+
+def test_every_label_fits_to_the_left_of_the_arrows_in_every_language(game):
+    for language in LANGUAGES:
         for name, part in zip(ROWS, game.settings_layout.rows, strict=True):
-            width = game.label_font.size(settings.text(name))[0]
-            longest = max(longest, width)
-            assert width <= part.value.width - 16, f"{settings.text(name)!r} for {name}"
-    assert longest > 0
-
-
-def test_every_label_fits_to_the_left_of_the_arrows(game):
-    from asteroids.settings import LABELS
-
-    for name, part in zip(ROWS, game.settings_layout.rows, strict=True):
-        label_right = part.rect.left + 20 + game.label_font.size(LABELS[name])[0]
-        assert label_right <= part.left.left - 8, name
+            words = t(language, LABEL_KEYS[name])
+            label_right = part.rect.left + 20 + game.label_font.size(words)[0]
+            assert label_right <= part.left.left - 8, f"{words!r} in {language}"
 
 
 def test_hit_testing_finds_each_part_and_nothing_outside(game):

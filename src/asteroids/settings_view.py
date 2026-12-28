@@ -15,7 +15,8 @@ from asteroids.constants import (
     SETTINGS_ROW_WIDTH,
     SETTINGS_VALUE_WIDTH,
 )
-from asteroids.settings import LABELS, ROWS, Settings
+from asteroids.i18n import t
+from asteroids.settings import LABEL_KEYS, ROWS, Settings
 
 CYAN = (0, 224, 255)
 WHITE = (255, 255, 255)
@@ -89,17 +90,18 @@ def draw(
     settings: Settings,
     selected: int,
     fonts: dict[str, pygame.font.Font],
+    language: str,
 ) -> None:
     panel = pygame.Surface(layout.panel.size, pygame.SRCALPHA)
     pygame.draw.rect(panel, PANEL, panel.get_rect(), border_radius=20)
     pygame.draw.rect(panel, (*CYAN, 150), panel.get_rect(), width=2, border_radius=20)
     screen.blit(panel, layout.panel)
-    heading = fonts["large"].render("SETTINGS", True, WHITE)
+    heading = fonts["large"].render(t(language, "settings.title"), True, WHITE)
     screen.blit(heading, heading.get_rect(center=layout.heading_center))
 
     for index, (name, row) in enumerate(zip(ROWS, layout.rows, strict=True)):
         _draw_frame(screen, row.rect, index == selected)
-        label = fonts["label"].render(LABELS[name], True, WHITE)
+        label = fonts["label"].render(t(language, LABEL_KEYS[name]), True, WHITE)
         screen.blit(label, label.get_rect(midleft=(row.rect.left + 20, row.rect.centery)))
         for arrow, rect, enabled in (
             ("<", row.left, settings.can_decrease(name)),
@@ -107,11 +109,12 @@ def draw(
         ):
             image = fonts["label"].render(arrow, True, CYAN if enabled else DIM)
             screen.blit(image, image.get_rect(center=rect.center))
-        value = fonts["label"].render(settings.text(name), True, CYAN)
+        words = settings.text(name, language, lambda key: t(language, key))
+        value = fonts["label"].render(words, True, CYAN)
         screen.blit(value, value.get_rect(center=row.value.center))
 
     _draw_frame(screen, layout.back, selected == BACK)
-    back = fonts["label"].render("BACK", True, WHITE)
+    back = fonts["label"].render(t(language, "settings.back"), True, WHITE)
     screen.blit(back, back.get_rect(center=layout.back.center))
 
 

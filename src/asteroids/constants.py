@@ -16,8 +16,6 @@ MAX_STEPS_PER_FRAME = 5
 
 # Title screen. Change these to rename the game.
 GAME_TITLE = "ASTEROIDS"
-START_PROMPT = "CLICK OR PRESS ENTER"
-START_PROMPT_TOUCH = "TAP TO START"
 SPLASH_SIZE = (400, 300)
 
 # How far the lives, score and other readouts sit from the screen edges.
@@ -119,4 +117,4 @@ SETTINGS_ROW_WIDTH = 460
 SETTINGS_ROW_HEIGHT = 52
 SETTINGS_ROW_GAP = 12
 SETTINGS_ARROW_WIDTH = 56  # Wide enough for a finger.
-SETTINGS_VALUE_WIDTH = 110  # Between the arrows; every value must fit, a test checks.
+SETTINGS_VALUE_WIDTH = 160  # Between the arrows; every value must fit, a test checks.

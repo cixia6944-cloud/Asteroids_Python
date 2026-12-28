@@ -30,6 +30,11 @@ The [README](README.md) explains how the game is built, and [AGENTS.md](AGENTS.m
 
 CI must pass before a pull request can be merged.
 
+## Translations
+The game speaks English, Spanish, French, German and Portuguese. The words are in `src/asteroids/i18n.py`, one table per language. The non-English ones were written by an AI and have **not** been checked by a native speaker, so corrections are very welcome: change the text in that file and open a pull request (or an issue naming the string and a better wording). Keep each string about as short as the English one: a test measures every string in every language against the space it is drawn in, and fails with the string and the width if one is too long.
+
+Only Latin-script languages are possible for now because the bundled font, Audiowide, has no other letters. To add a language, copy the English table, translate it, and add the language to `LANGUAGES` and `NAMES`; the tests tell you what is missing.
+
 ## Assets
 The repository is public, so only add images, sounds and fonts whose license allows redistribution. Credit them in the README or `src/assets/sound/CREDITS.md`. Public domain (CC0) is the simplest. If you are not sure about a license, ask first in an issue.
 

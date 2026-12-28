@@ -398,7 +398,7 @@ def test_settings_are_loaded_from_and_saved_to_the_browser(site, tmp_path):
             page.keyboard.press(key, delay=150)
         page.keyboard.press("Escape", delay=150)
         stored = json.loads(page.evaluate(f"localStorage.getItem({SETTINGS_KEY!r})"))
-        assert stored == {"muted": False, "music": 5, "effects": 10}, stored
+        assert stored == {"muted": False, "music": 5, "effects": 10, "language": "auto"}, stored
         assert wait_until(page, lambda: not sound_off_showing(), 5), "unmuting did not show"
         browser.close()
 
@@ -468,4 +468,36 @@ def test_the_loading_screen_follows_forced_colors_and_more_contrast(site, emulat
         assert style["text"] != style["back"], style
         if check != "forced":  # The browser sets its own scheme while colors are forced.
             assert style["scheme"] == "dark", style
+        browser.close()
+
+
+@pytest.mark.parametrize(
+    ("locale", "language"), [("de-DE", "de"), ("pt-BR", "pt"), ("ja-JP", "en")]
+)
+def test_the_game_speaks_the_browsers_language_or_english(site, tmp_path, locale, language):
+    """The title prompt's width tells the languages apart: each is a different length."""
+    from asteroids.assets import ASSET_DIR
+    from asteroids.i18n import t
+
+    pygame.font.init()
+    font = pygame.font.Font(ASSET_DIR / "fonts" / "Audiowide-Regular.ttf", 22)
+    widths = {code: font.size(t(code, "title.start"))[0] for code in ("en", "es", "fr", "de", "pt")}
+    shot = tmp_path / "title.png"
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, locale=locale)
+        load_game(page, site)
+        page.wait_for_timeout(500)
+        page.screenshot(path=shot)
+        image = pygame.image.load(str(shot))
+        y = HEIGHT // 2 + 100
+        lit = [
+            x
+            for x in range(WIDTH // 2 - 190, WIDTH // 2 + 190)
+            for dy in (-4, 0, 4)
+            if min(image.get_at((x, y + dy))[:3]) > 110
+        ]
+        measured = max(lit) - min(lit)
+        nearest = min(widths, key=lambda code: abs(widths[code] - measured))
+        assert nearest == language, (measured, widths)
         browser.close()

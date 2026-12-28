@@ -127,18 +127,24 @@ def test_unreadable_or_unwritable_storage_is_ignored(capsys):
     assert capsys.readouterr().out.count("Could not") == 2
 
 
-def test_the_module_does_not_import_pygame():
+@pytest.mark.parametrize("module", ["settings", "i18n"])
+def test_the_pure_modules_import_no_pygame_and_nothing_that_does(module):
+    """Settings and the words must work without a window. Settings may use i18n, which is pure."""
     import ast
     from pathlib import Path
 
-    import asteroids.settings
+    import asteroids
 
-    tree = ast.parse(Path(asteroids.settings.__file__).read_text())
-    imported = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
-    imported |= {
-        n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module
-    }
-    assert "pygame" not in imported and "asteroids" not in imported
+    path = Path(asteroids.__file__).parent / f"{module}.py"
+    imported = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            imported |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module)
+    assert not {name for name in imported if name.split(".")[0] == "pygame"}
+    assert imported & {"asteroids"} == set()
+    assert {n for n in imported if n.startswith("asteroids.")} <= {"asteroids.i18n"}
 
 
 # What the settings do to the running game.

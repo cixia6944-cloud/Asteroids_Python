@@ -40,6 +40,7 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 | `src/asteroids/assets.py` | `load_assets()`: images, sounds and font path |
 | `src/asteroids/scores.py` | High score table, and the storage classes: a file on desktop, `localStorage` on web, memory for tests |
 | `src/asteroids/settings.py` | Player settings (sound on/off, music and effects volume), saved as JSON; no pygame |
+| `src/asteroids/i18n.py` | Every word the game draws, in English, Spanish, French, German and Portuguese; language detection; no pygame |
 | `src/asteroids/settings_view.py` | The settings screen's layout (used for drawing and for clicks) and drawing |
 | `src/asteroids/constants.py` | Tuning values and type aliases |
 | `src/asteroids/utils.py` | Vector, distance and rotation helpers |
@@ -80,6 +81,11 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 
 ### Extra lives
 Every score change goes through `AsteroidsGame.award()`, which gives a life for each multiple of `EXTRA_LIFE_EVERY` passed and starts the on-screen cue. Don't add to `score` directly. The threshold and the cue reset with `reset()`. The points table did not change, so `STORAGE_KEY` was not bumped.
+
+### Translations
+- Text is drawn with `game.tr(key, **values)`, never a literal. Add the string to every language in `i18n.py`; `tests/test_i18n.py` fails if a language lacks a key or a `{placeholder}`, if a non-English text is still English, if a key is unused or unknown, and if any string is wider than its space. Add the new key to `FITS` there with its font and limit.
+- The language is `Settings.language`: `auto` (the browser's `navigator.languages`, or `LANG` and friends on the desktop; English if none match) or one of `LANGUAGES`. Changing it rebuilds the title panel, whose hint is part of its picture.
+- Only Latin-script languages: Audiowide has no other letters. The non-English texts are unreviewed AI translations. Developer-mode text, ship names and the page template's own text (noscript, rotate hint, loading prompt) are English only.
 
 ### Shield
 From `SHIELD_FROM_LEVEL`, holding Down raises it. A hit breaks the asteroid and costs charge instead of a life. Its numbers are in `constants.py`.

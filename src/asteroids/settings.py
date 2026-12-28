@@ -5,8 +5,11 @@ damaged, so an old save never breaks a new version.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from typing import Protocol
+
+from asteroids.i18n import AUTO, LANGUAGES, language_name
 
 # Bump the version if a field changes meaning, so old saves are not misread.
 SETTINGS_KEY = "asteroids.settings.v1"
@@ -15,8 +18,16 @@ MAX_VOLUME = 10  # Volumes are whole steps, 0 to this, so every value reads clea
 SOUND = "sound"  # The on/off switch; off is the same as muting with M.
 MUSIC = "music"
 EFFECTS = "effects"
-ROWS = (SOUND, MUSIC, EFFECTS)
-LABELS = {SOUND: "Sound", MUSIC: "Music", EFFECTS: "Effects"}
+LANGUAGE = "language"
+ROWS = (SOUND, MUSIC, EFFECTS, LANGUAGE)
+# The text of each row's label, by key (see i18n.py).
+LABEL_KEYS = {
+    SOUND: "settings.sound",
+    MUSIC: "settings.music",
+    EFFECTS: "settings.effects",
+    LANGUAGE: "settings.language",
+}
+LANGUAGE_CHOICES = (AUTO, *LANGUAGES)  # Auto first: it follows the browser or system.
 
 
 class Storage(Protocol):
@@ -29,6 +40,7 @@ class Settings:
     muted: bool = False
     music: int = MAX_VOLUME
     effects: int = MAX_VOLUME
+    language: str = AUTO
 
     @property
     def music_volume(self) -> float:
@@ -38,29 +50,39 @@ class Settings:
     def effects_volume(self) -> float:
         return 0.0 if self.muted else self.effects / MAX_VOLUME
 
-    def value(self, name: str) -> int | bool:
-        """What a row shows: whether sound is on, or a volume step."""
+    def value(self, name: str) -> int | bool | str:
+        """What a row holds: whether sound is on, a volume step, or a language choice."""
         if name == SOUND:
             return not self.muted
-        if name in (MUSIC, EFFECTS):
+        if name in (MUSIC, EFFECTS, LANGUAGE):
             return getattr(self, name)
         raise ValueError(f"no such setting: {name}")
 
-    def text(self, name: str) -> str:
-        """What a row says: On or Off, or the volume step."""
+    def text(self, name: str, language: str, translate: Callable[[str], str]) -> str:
+        """What a row says in `language`: On or Off, the volume step, or a language's name."""
         value = self.value(name)
         if isinstance(value, bool):
-            return "On" if value else "Off"
+            return translate("settings.on" if value else "settings.off")
+        if name == LANGUAGE:
+            return language_name(str(value), language)
         return str(value)
 
     def can_decrease(self, name: str) -> bool:
         """Whether the left arrow does anything, so that the screen can dim it."""
         value = self.value(name)
-        return value if isinstance(value, bool) else value > 0
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            return LANGUAGE_CHOICES.index(value) > 0
+        return value > 0
 
     def can_increase(self, name: str) -> bool:
         value = self.value(name)
-        return not value if isinstance(value, bool) else value < MAX_VOLUME
+        if isinstance(value, bool):
+            return not value
+        if isinstance(value, str):
+            return LANGUAGE_CHOICES.index(value) < len(LANGUAGE_CHOICES) - 1
+        return value < MAX_VOLUME
 
     def adjust(self, name: str, step: int, wrap: bool = False) -> None:
         """Change one setting. Left and right (step -1, +1) stop at the ends; Enter and clicks
@@ -74,6 +96,14 @@ class Settings:
             if wrap:
                 volume %= MAX_VOLUME + 1
             setattr(self, name, min(max(volume, 0), MAX_VOLUME))
+        elif name == LANGUAGE:
+            index = LANGUAGE_CHOICES.index(self.language) + step
+            index = (
+                index % len(LANGUAGE_CHOICES)
+                if wrap
+                else min(max(index, 0), len(LANGUAGE_CHOICES) - 1)
+            )
+            self.language = LANGUAGE_CHOICES[index]
         else:
             raise ValueError(f"no such setting: {name}")
 
@@ -92,6 +122,8 @@ class Settings:
             return settings
         if isinstance(data.get("muted"), bool):
             settings.muted = data["muted"]
+        if data.get("language") in LANGUAGE_CHOICES:
+            settings.language = data["language"]
         for name in (MUSIC, EFFECTS):
             volume = data.get(name)
             # bool is an int in Python, but True is not a volume.
