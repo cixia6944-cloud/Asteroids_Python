@@ -51,6 +51,7 @@ def no_real_settings(monkeypatch):
 def no_real_controllers(monkeypatch):
     """Whether a controller is plugged into the machine running the tests must not matter."""
     monkeypatch.setattr("asteroids.controllers.sdl_controller", None)
+    monkeypatch.setattr("asteroids.controllers.joystick", None)  # The browser's way in.
 
 
 @pytest.fixture(autouse=True)

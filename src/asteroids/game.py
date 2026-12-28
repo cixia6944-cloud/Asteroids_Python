@@ -161,6 +161,7 @@ class AsteroidsGame:
         self.controllers = Controllers()
         # Which of the keyboard and the controller was used last, so the hints follow the player.
         self.last_device = "pad"
+        self.poll_count = 0
         self.pad_letter = 0  # The letter a controller is about to add to the initials.
         # Decorative pulsing and blinking hold still when the system asks for less motion.
         self.reduce_motion = prefers_reduced_motion()
@@ -1314,6 +1315,13 @@ class AsteroidsGame:
             if sprite.update():
                 group.discard(sprite)
 
+    def poll_controllers(self):
+        """About once a second, look for a joystick that appeared (see Controllers.refresh)."""
+        self.poll_count += 1
+        if self.poll_count % FPS == 0 and self.controllers.refresh():
+            self.splash_panel = self.make_splash_panel()  # Its hint says which controls.
+            self.held_keys.clear()
+
     async def run(self):
         while True:
             for event in pygame.event.get():
@@ -1336,6 +1344,7 @@ class AsteroidsGame:
                         self.use_device("keys")
                         self.handle_mouseclick(pygame.mouse.get_pos())
 
+            self.poll_controllers()
             self.advance(self.clock.tick(FPS))
             self.draw()
             pygame.display.update()

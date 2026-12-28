@@ -1299,3 +1299,179 @@ def test_the_note_on_the_controller_screen_matches_the_stick_setting(game, monke
     game.draw()
     assert seen == [game.tr("bind.aim"), game.tr("bind.classic")]
     assert seen[0] != seen[1]
+
+
+# The browser's way in: joysticks, with the standard layout's button and axis numbers
+
+
+class FakeJoystick:
+    def __init__(self, instance_id, buttons=17, axes=4):
+        self.instance_id, self.buttons, self.axes = instance_id, buttons, axes
+
+    def get_instance_id(self):
+        return self.instance_id
+
+    def get_numbuttons(self):
+        return self.buttons
+
+    def get_numaxes(self):
+        return self.axes
+
+
+@pytest.fixture
+def fake_joysticks(monkeypatch):
+    """A joystick library with whatever is in `plugged` (index = position in the list)."""
+    plugged = []
+
+    def make(index):
+        return plugged[index]
+
+    library = SimpleNamespace(init=lambda: None, get_count=lambda: len(plugged), Joystick=make)
+    monkeypatch.setattr(controllers, "joystick", library)
+    return plugged
+
+
+def joy_event(kind, **values):
+    return pygame.event.Event(getattr(pygame, kind), instance_id=7, **values)
+
+
+def joy_button(game, number, down=True):
+    game.handle_controller_event(
+        joy_event("JOYBUTTONDOWN" if down else "JOYBUTTONUP", button=number)
+    )
+
+
+def joy_tap(game, number):
+    joy_button(game, number)
+    joy_button(game, number, down=False)
+
+
+def joy_axis(game, number, value):
+    game.handle_controller_event(joy_event("JOYAXISMOTION", axis=number, value=value))
+
+
+def test_a_standard_pad_seen_as_a_joystick_is_opened(game, fake_joysticks):
+    fake_joysticks.append(FakeJoystick(7))
+    ours = controllers.Controllers()
+    assert ours.by_joystick and ours.connected and 7 in ours.open
+
+
+def test_a_joystick_that_is_not_a_standard_pad_is_ignored(fake_joysticks):
+    fake_joysticks += [FakeJoystick(7, buttons=12, axes=6), FakeJoystick(8, buttons=17, axes=2)]
+    assert not controllers.Controllers().connected
+
+
+def test_joysticks_are_not_used_where_controllers_are_available(monkeypatch, fake_joysticks):
+    fake_joysticks.append(FakeJoystick(7))
+    monkeypatch.setattr(
+        controllers,
+        "sdl_controller",
+        SimpleNamespace(init=lambda: None, get_count=lambda: 0, is_controller=lambda i: True),
+    )
+    ours = controllers.Controllers()
+    assert not ours.by_joystick and not ours.connected
+
+
+def test_a_pad_listed_only_after_a_button_press_is_found_by_asking(game, fake_joysticks):
+    """A browser does not list a pad until it is used, so the game looks again about once a second."""
+    game.controllers = controllers.Controllers()  # Made with the fake library in place.
+    assert not game.pad_connected and game.input_kind == "keys"
+    fake_joysticks.append(FakeJoystick(7))
+    for _ in range(game.poll_count % 60, 59):
+        game.poll_controllers()
+    assert not game.pad_connected, "not before a second has passed"
+    game.poll_controllers()
+    assert game.pad_connected and game.input_kind == "pad"
+
+
+def test_the_plug_in_event_finds_it_at_once(game, fake_joysticks):
+    game.controllers = controllers.Controllers()
+    fake_joysticks.append(FakeJoystick(7))
+    game.handle_controller_event(pygame.event.Event(pygame.JOYDEVICEADDED, device_index=0))
+    assert game.pad_connected
+
+
+def test_joystick_buttons_do_what_the_standard_layout_says(game, fake_joysticks):
+    fake_joysticks.append(FakeJoystick(7))
+    game.controllers = controllers.Controllers()
+    assert game.input_kind == "pad"
+    joy_tap(game, 0)  # A starts the game
+    assert game.state is State.PLAYING
+    step(game, 400)
+    joy_tap(game, 0)
+    assert len(game.missile_group) == 1, "A fires"
+    joy_tap(game, 9)  # Start
+    assert game.state is State.PAUSED
+    joy_tap(game, 9)
+    assert game.state is State.PLAYING
+    joy_tap(game, 1)  # B
+    assert game.state is State.PLAYING, "B still does not pause"
+    game.my_ship.vel[:] = [0, 0]
+    joy_button(game, 7)  # The right trigger is a button here
+    step(game, 10)
+    assert list(game.my_ship.vel) != [0, 0], "RT thrusts"
+    joy_button(game, 7, down=False)
+    assert Action.THRUST not in game.controllers.pad.held
+    joy_button(game, 2)
+    assert Action.SHIELD in game.controllers.pad.held, "X raises the shield"
+    joy_button(game, 2, down=False)
+    joy_button(game, 6)
+    assert game.controllers.pad.held == {Action.SHIELD}, "LT raises it too, and is not RT"
+    joy_button(game, 6, down=False)
+    joy_tap(game, 16)  # Home is the browser's own
+    assert Button.A not in game.controllers.pad.buttons
+
+
+def test_a_joystick_stick_aims_the_ship(game, fake_joysticks):
+    fake_joysticks.append(FakeJoystick(7))
+    game.controllers = controllers.Controllers()
+    joy_tap(game, 0)
+    step(game, 400)
+    joy_axis(game, 0, -1.0)  # Left on the left stick
+    joy_axis(game, 1, 0.0)
+    assert heading_after(game, 40) == 180
+    joy_axis(game, 0, 0.0)
+    joy_axis(game, 1, -1.0)  # Up is negative
+    assert heading_after(game, 40) == 90
+    joy_axis(game, 2, 1.0)  # The right stick, pushed right
+    joy_axis(game, 1, 0.0)
+    assert heading_after(game, 40) == 0
+
+
+def test_events_from_a_joystick_that_was_not_opened_are_ignored(game, fake_joysticks):
+    fake_joysticks.append(FakeJoystick(7))
+    game.controllers = controllers.Controllers()
+    game.handle_controller_event(pygame.event.Event(pygame.JOYBUTTONDOWN, instance_id=99, button=9))
+    assert game.state is State.TITLE and Button.START not in game.controllers.pad.buttons
+
+
+def test_unplugging_a_joystick_lets_go_of_what_was_held(game, fake_joysticks):
+    fake_joysticks.append(FakeJoystick(7))
+    game.controllers = controllers.Controllers()
+    joy_button(game, 14)  # D-pad left
+    assert Action.LEFT in game.controllers.pad.held
+    fake_joysticks.clear()
+    game.handle_controller_event(pygame.event.Event(pygame.JOYDEVICEREMOVED, instance_id=7))
+    assert not game.pad_connected and game.controllers.pad.held == set()
+
+
+def test_a_pad_that_vanishes_without_an_event_is_noticed_when_asking(game, fake_joysticks):
+    fake_joysticks.append(FakeJoystick(7))
+    game.controllers = controllers.Controllers()
+    joy_button(game, 14)
+    fake_joysticks.clear()
+    assert game.controllers.refresh()
+    assert not game.pad_connected and game.controllers.pad.held == set()
+
+
+def test_a_joystick_that_fails_to_open_does_not_hide_the_others(fake_joysticks, capsys):
+    good = FakeJoystick(8)
+
+    class Broken:
+        def get_instance_id(self):
+            raise RuntimeError("no such device")
+
+    fake_joysticks += [Broken(), good]
+    ours = controllers.Controllers()
+    assert 8 in ours.open
+    assert "Could not open joystick 0" in capsys.readouterr().out
