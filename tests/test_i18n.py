@@ -156,8 +156,6 @@ SAME_AS_ENGLISH = {
     "de:banner.level",
     "fr:settings.stick",
     "de:settings.stick",
-    "de:settings.controller",  # German says Controller too.
-    "de:bind.title",
 }
 
 
