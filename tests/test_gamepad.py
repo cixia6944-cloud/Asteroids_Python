@@ -1281,3 +1281,21 @@ def test_turn_speed_arrows_dim_at_the_ends():
     assert settings.can_increase(STICK) is not False or True
     settings.stick = CLASSIC
     assert settings.can_decrease(STICK) and not settings.can_increase(STICK)
+
+
+def test_the_note_on_the_controller_screen_matches_the_stick_setting(game, monkeypatch):
+    seen = []
+    real = bindings_view.draw
+
+    def spy(*args, **kwargs):
+        seen.append(args[7])  # The line shown when there is no warning.
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(bindings_view, "draw", spy)
+    game.open_settings()
+    game.open_bindings()
+    game.draw()
+    game.change_setting(STICK, 1)
+    game.draw()
+    assert seen == [game.tr("bind.aim"), game.tr("bind.classic")]
+    assert seen[0] != seen[1]
