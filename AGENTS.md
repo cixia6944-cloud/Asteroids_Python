@@ -43,7 +43,7 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 | `src/asteroids/i18n.py` | Every word the game draws, in English, Spanish, French, German and Portuguese; language detection; no pygame |
 | `src/asteroids/gamepad.py` | Controller buttons, axes, bindings, stick aim; no pygame |
 | `src/asteroids/controllers.py` | Glue between pygame's controller events and `gamepad.py` |
-| `src/asteroids/bindings_view.py` | The Controller screen's layout and drawing |
+| `src/asteroids/bindings_view.py` | The Controls screen's layout and drawing |
 | `src/asteroids/settings_view.py` | The settings screen's layout (used for drawing and for clicks) and drawing |
 | `src/asteroids/constants.py` | Tuning values and type aliases |
 | `src/asteroids/utils.py` | Vector, distance and rotation helpers |
@@ -80,7 +80,7 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 - It is a layer over the title or the pause screen (`settings_open`), not a `State`, so the game underneath stays as it was: a paused game stays paused. Esc closes it, not the pause.
 - `S` opens it, on the title and pause screens only (S is also a letter for high score initials, which is checked first). A button opens it by click or tap: `settings_rect` on the title, `pause_settings_rect` on the touch pause screen.
 - Rows are `ROWS` in `settings.py`; the layout in `settings_view.py` is the one source for drawing and hit tests. Left and right step without wrapping; Enter, and a click on the Sound row, flip or go round. A test fits every value between its arrows, so check it when adding a row or a longer value.
-- A **Controller** row after the settings rows opens the bindings screen (`bindings_open`, a layer over the settings screen, like settings over the pause). Stick and turn speed (`CONTROLLER_ROWS`) are the first two rows of that screen, with arrows like the settings rows, above the controls, Reset and Back (`bindings_view.FIRST_CONTROL`, `RESET`, `BACK`).
+- A **Controls** row after the settings rows opens the bindings screen (`bindings_open`, a layer over the settings screen, like settings over the pause). Stick and turn speed (`CONTROLLER_ROWS`) are the first two rows of that screen, with arrows like the settings rows, above the controls, Reset and Back (`bindings_view.FIRST_CONTROL`, `RESET`, `BACK`).
 - Not built from #47: turn sensitivity, ship choice and clearing scores here.
 
 ### Game controller
@@ -93,6 +93,7 @@ Before committing, run Ruff, `ty` and the tests. Run the web test after changing
 - B does not pause: the defaults were chosen after playing on a real Xbox Series X pad. Start is pause and start.
 - A controller has no key-up for menus, so `press_key()` does a key's press and lets go. Hints that name a button go through `tr()`, which fills `{button}` from the current bindings (`PAD_HINT_CONTROLS`).
 - macOS delivers controller events only to the focused window, unless `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1` is set. Fine for the game; it matters when probing from a script.
+- The loading screen waits for the loader's "user media engagement" (`MM.UME`), which a browser grants only for a click, tap or key press, never a controller. The page script (`web/index.tmpl`, `padStart`) polls `navigator.getGamepads()`; a press tries the loader's own silent-sound probe and, if refused, sets `MM.UME = true` anyway (`window.padStart` is `granted` or `forced`), so the game starts but its sound stays locked until a real click, tap or key. The loader's `MM.UME` starts out `true` before it is set properly, so don't stop polling on it. Headless Chromium grants autoplay on its own, so the web test imitates a browser's refusal (`BLOCK_AUTOPLAY`). Not checked: what a real browser does with sound after a forced start (needs ears).
 - `?padinfo` / `--padinfo` (`dev.py`) draws `Controllers.describe()` at the bottom: how many pads the browser lists, each one's name, button and axis counts and whether it is used, and the last event. Use it first when a pad is not found; it is how the 18-button pad was diagnosed.
 - The web test drives the built page with a mocked `navigator.getGamepads` (a real browser pad cannot be scripted); it was checked to fail without the joystick fallback. Not checked: a real pad in a real browser, Firefox and Safari.
 - Not built: rumble, binding the sticks, a per-pad layout.

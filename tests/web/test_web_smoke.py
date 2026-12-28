@@ -578,3 +578,56 @@ def test_a_gamepad_that_appears_after_the_game_loaded_is_noticed_and_used(site, 
             page, lambda: strip_distance(prompt_strip(page, shot), pad_hint) > 40, 5
         ), "A on the pad did not start the game"
         browser.close()
+
+
+# Headless Chromium lets a page play sound after a moment with no click, so the loading screen
+# would never wait. A real browser refuses until the visitor has clicked, tapped or pressed a key
+# (and never counts a controller), which this imitates.
+BLOCK_AUTOPLAY = """
+(() => {
+  const play = HTMLMediaElement.prototype.play;
+  let activated = false;
+  for (const kind of ["pointerdown", "keydown", "touchend"]) {
+    window.addEventListener(kind, () => { activated = true; }, true);
+  }
+  HTMLMediaElement.prototype.play = function () {
+    if (!activated) return Promise.reject(new DOMException("blocked", "NotAllowedError"));
+    return play.call(this);
+  };
+})();
+"""
+
+
+def test_a_controller_press_starts_the_game_from_the_loading_screen(site, tmp_path):
+    """The loader waits for a click, tap or key press. A controller press now does it, with no
+    click at all: it asks the browser properly and, if refused, starts the game anyway."""
+    errors = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script(BLOCK_AUTOPLAY)
+        page.add_init_script(FAKE_GAMEPAD)
+        page.goto(site)
+        infobox = page.locator("#infobox")
+        assert wait_until(page, lambda: "play" in infobox.inner_text().lower(), 60), (
+            "the loading screen never asked for a click"
+        )
+        assert infobox.inner_text() == "Click or tap to play", "no pad yet: the usual words"
+
+        page.evaluate("window.plugInGamepad()")
+        assert wait_until(page, lambda: "press a button" in infobox.inner_text(), 10), (
+            "the prompt did not mention the controller once there was one"
+        )
+        assert page.locator("#game-title").is_visible(), "still on the loading screen"
+
+        page.evaluate(f"window.holdGamepadButton({JOY_A}, true)")
+        page.wait_for_timeout(300)
+        page.evaluate(f"window.holdGamepadButton({JOY_A}, false)")
+        assert wait_until(page, page.locator("#game-title").is_hidden, 45), (
+            "a controller press did not start the game"
+        )
+        # The browser refused, as a real one does, and the game started anyway.
+        assert page.evaluate("window.padStart") == "forced", "a controller is never real activation"
+        browser.close()
+    assert not errors, errors
