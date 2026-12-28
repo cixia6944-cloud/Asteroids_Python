@@ -1356,8 +1356,28 @@ def test_a_standard_pad_seen_as_a_joystick_is_opened(game, fake_joysticks):
     assert ours.by_joystick and ours.connected and 7 in ours.open
 
 
+def test_a_pad_with_extra_buttons_is_still_a_standard_pad(fake_joysticks):
+    """Measured in Chrome with an Xbox Wireless controller: 18 buttons (Share is the last), 4 axes."""
+    fake_joysticks.append(FakeJoystick(7, buttons=18, axes=4))
+    ours = controllers.Controllers()
+    assert 7 in ours.open
+
+
+def test_the_extra_buttons_do_nothing(game, fake_joysticks):
+    fake_joysticks.append(FakeJoystick(7, buttons=18, axes=4))
+    game.controllers = controllers.Controllers()
+    joy_tap(game, 16)  # Home
+    joy_tap(game, 17)  # Share
+    assert game.state is State.TITLE and not game.controllers.pad.buttons
+
+
 def test_a_joystick_that_is_not_a_standard_pad_is_ignored(fake_joysticks):
-    fake_joysticks += [FakeJoystick(7, buttons=12, axes=6), FakeJoystick(8, buttons=17, axes=2)]
+    fake_joysticks += [
+        FakeJoystick(7, buttons=12, axes=6),
+        FakeJoystick(8, buttons=17, axes=2),
+        FakeJoystick(9, buttons=17, axes=6),
+        FakeJoystick(10, buttons=16, axes=4),
+    ]
     assert not controllers.Controllers().connected
 
 

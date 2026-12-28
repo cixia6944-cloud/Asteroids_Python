@@ -6,7 +6,8 @@ when unplugged.
 Two ways in. Where pygame has `pygame._sdl2.controller` (the desktop), SDL describes any pad as the
 standard layout. The browser build does not have it (measured on pygbag 0.9.3: pygame-ce 2.5.7,
 SDL 2.28), but it does have `pygame.joystick`, fed by the browser's Gamepad API, and a browser
-"standard" pad arrives there as 17 buttons and 4 axes in a fixed order (JOY_BUTTONS, JOY_AXES). A
+"standard" pad arrives there as 17 or more buttons and 4 axes, the first ones in a fixed order
+(JOY_BUTTONS, JOY_AXES). A
 joystick with any other shape is ignored, as is everything if there is no joystick support at all:
 the game then plays with the keyboard and touch as before.
 """
@@ -43,7 +44,16 @@ JOY_BUTTONS = {
     15: Button.DPAD_RIGHT,
 }  # 16 is the Home button, which the browser keeps for itself.
 JOY_AXES = {0: Axis.LEFT_X, 1: Axis.LEFT_Y, 2: Axis.RIGHT_X, 3: Axis.RIGHT_Y}
-JOY_SHAPE = (17, 4)  # Buttons and axes of a standard pad.
+# A standard pad has 17 buttons and 4 axes. Some have more buttons after those (the Xbox Wireless
+# controller reports 18 in Chrome: the Share button), and the first 17 are still the standard ones.
+JOY_MIN_BUTTONS = 17
+JOY_AXIS_COUNT = 4
+
+
+def is_standard_shape(buttons: int, axes: int) -> bool:
+    return buttons >= JOY_MIN_BUTTONS and axes == JOY_AXIS_COUNT
+
+
 JOY_EVENT_TYPES = (
     "JOYDEVICEADDED",
     "JOYDEVICEREMOVED",
@@ -94,6 +104,8 @@ class Controllers:
     def __init__(self) -> None:
         self.pad = Gamepad()
         self.open: dict[int, Any] = {}  # Opened controllers, by instance id.
+        self.last_event = ""  # For `describe`: the latest controller event, however it ended up.
+        self.events_seen = 0
         self.buttons = _lookup(BUTTON_NAMES)
         self.axes = _lookup(AXIS_NAMES)
         # Joysticks stand in only where there is no controller support.
@@ -118,7 +130,7 @@ class Controllers:
     def _attach(self, index: int) -> None:
         if self.by_joystick:
             device = joystick.Joystick(index)
-            if (device.get_numbuttons(), device.get_numaxes()) != JOY_SHAPE:
+            if not is_standard_shape(device.get_numbuttons(), device.get_numaxes()):
                 return  # Not a standard pad: its buttons would mean something else.
             self.open[device.get_instance_id()] = device
             return
@@ -126,6 +138,26 @@ class Controllers:
             return  # A joystick SDL has no standard layout for (a flight stick, say).
         device = sdl_controller.Controller(index)
         self.open[device.as_joystick().get_instance_id()] = device
+
+    def describe(self) -> list[str]:
+        """What this found, in a few short lines, for the ?padinfo readout."""
+        how = "joysticks" if self.by_joystick else "controllers"
+        lines = [f"pads via {how}; open: {len(self.open)}; events seen: {self.events_seen}"]
+        if self.by_joystick and joystick is not None:
+            try:
+                listed = joystick.get_count()
+                lines.append(f"listed by the browser: {listed}")
+                for index in range(listed):
+                    device = joystick.Joystick(index)
+                    shape = (device.get_numbuttons(), device.get_numaxes())
+                    verdict = "used" if is_standard_shape(*shape) else "ignored (need b17+ a4)"
+                    lines.append(
+                        f"{index}: {device.get_name()[:40]} b{shape[0]} a{shape[1]} {verdict}"
+                    )
+            except Exception as error:
+                lines.append(f"could not list joysticks: {error}")
+        lines.append(f"last: {self.last_event}"[:110])
+        return lines
 
     def refresh(self) -> bool:
         """Look for joysticks that are there but not open yet, and for open ones that went away.
@@ -156,6 +188,8 @@ class Controllers:
         """Take one controller event. Returns the commands it caused and whether the set of
         connected controllers changed."""
         kind = event.type
+        self.events_seen += 1
+        self.last_event = f"{pygame.event.event_name(kind)} {event.dict}"
         if self.by_joystick:
             return self._handle_joystick(event)
         if kind == getattr(pygame, "CONTROLLERDEVICEADDED", None):
