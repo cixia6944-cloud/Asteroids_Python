@@ -30,7 +30,16 @@ ENGLISH = STRINGS[DEFAULT]
 OTHERS = [language for language in LANGUAGES if language != DEFAULT]
 WIDE = WIDTH - 80  # Lines drawn in the middle of the screen, with a margin each side.
 # The worst cases a placeholder can take.
-SAMPLE = {"level": 99, "bonus": 99999, "score": 999999, "initials": "A B C"}
+SAMPLE = {
+    "level": 99,
+    "bonus": 99999,
+    "score": 999999,
+    "initials": "A B C",
+    # The longest name a button can have on the Controller screen.
+    "button": "D-Right",
+    "settings": "D-Right",
+    "mute": "D-Right",
+}
 
 
 def placeholders(text):
@@ -47,6 +56,15 @@ FITS = {
     "title.hint_touch": ("small_font", lambda g: SPLASH_SIZE[0] - 24),
     "title.settings": ("small_font", lambda g: g.settings_rect.width - 24),
     "title.settings_touch": ("small_font", lambda g: g.settings_rect.width - 24),
+    "title.start_pad": ("label_font", lambda g: SPLASH_SIZE[0] - 40),
+    "title.hint_pad": ("small_font", lambda g: SPLASH_SIZE[0] - 24),
+    "title.settings_pad": ("small_font", lambda g: g.settings_rect.width - 24),
+    "hud.sound_off_pad": ("small_font", lambda g: 250),
+    "pause.pad_resume": ("font", lambda g: WIDE),
+    "pause.pad_settings": ("font", lambda g: WIDE),
+    "pause.pad_quit": ("font", lambda g: WIDE),
+    "over.leave_pad": ("font", lambda g: WIDE),
+    "over.save_pad": ("font", lambda g: WIDE),
     "hud.lives": ("font", lambda g: 120),
     "hud.score": ("font", lambda g: 120),
     "hud.level": ("font", lambda g: 200),
@@ -83,6 +101,27 @@ FITS = {
     "settings.off": ("label_font", lambda g: 140),
     "settings.auto": ("label_font", lambda g: 140),
     "settings.back": ("label_font", lambda g: 300),
+    "settings.stick": ("font", lambda g: 260),
+    "settings.stick_aim": ("font", lambda g: g.bindings_layout.options[0].value.width - 10),
+    "settings.stick_classic": ("font", lambda g: g.bindings_layout.options[0].value.width - 10),
+    "settings.turn": ("font", lambda g: 260),
+    "settings.controller": ("label_font", lambda g: 300),
+    "bind.title": ("label_font", lambda g: g.bindings_layout.panel.width - 60),
+    "bind.turn_left": ("font", lambda g: 280),
+    "bind.turn_right": ("font", lambda g: 280),
+    "bind.thrust": ("font", lambda g: 280),
+    "bind.shield": ("font", lambda g: 280),
+    "bind.fire": ("font", lambda g: 280),
+    "bind.pause": ("font", lambda g: 280),
+    "bind.settings": ("font", lambda g: 280),
+    "bind.mute": ("font", lambda g: 280),
+    "bind.quit": ("font", lambda g: 280),
+    "bind.reset": ("font", lambda g: g.bindings_layout.reset.width - 24),
+    "bind.listening": ("font", lambda g: g.bindings_layout.rows[0].slots[0].width - 12),
+    "bind.hint_pad": ("small_font", lambda g: g.bindings_layout.panel.width - 40),
+    "bind.hint_key": ("small_font", lambda g: g.bindings_layout.panel.width - 40),
+    "bind.needs_one": ("small_font", lambda g: g.bindings_layout.panel.width - 40),
+    "bind.aim": ("small_font", lambda g: g.bindings_layout.panel.width - 40),
 }
 
 
@@ -114,6 +153,10 @@ SAME_AS_ENGLISH = {
     "fr:hud.score",
     "de:hud.level",
     "de:banner.level",
+    "fr:settings.stick",
+    "de:settings.stick",
+    "de:settings.controller",  # German says Controller too.
+    "de:bind.title",
 }
 
 

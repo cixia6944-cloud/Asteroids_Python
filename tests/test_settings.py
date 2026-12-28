@@ -127,7 +127,7 @@ def test_unreadable_or_unwritable_storage_is_ignored(capsys):
     assert capsys.readouterr().out.count("Could not") == 2
 
 
-@pytest.mark.parametrize("module", ["settings", "i18n"])
+@pytest.mark.parametrize("module", ["settings", "i18n", "gamepad"])
 def test_the_pure_modules_import_no_pygame_and_nothing_that_does(module):
     """Settings and the words must work without a window. Settings may use i18n, which is pure."""
     import ast
@@ -144,7 +144,12 @@ def test_the_pure_modules_import_no_pygame_and_nothing_that_does(module):
             imported.add(node.module)
     assert not {name for name in imported if name.split(".")[0] == "pygame"}
     assert imported & {"asteroids"} == set()
-    assert {n for n in imported if n.startswith("asteroids.")} <= {"asteroids.i18n"}
+    assert {n for n in imported if n.startswith("asteroids.")} <= {
+        "asteroids.i18n",
+        "asteroids.gamepad",
+        "asteroids.touch",
+        "asteroids.constants",
+    }
 
 
 # What the settings do to the running game.

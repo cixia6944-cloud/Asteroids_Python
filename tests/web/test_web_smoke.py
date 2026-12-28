@@ -398,7 +398,15 @@ def test_settings_are_loaded_from_and_saved_to_the_browser(site, tmp_path):
             page.keyboard.press(key, delay=150)
         page.keyboard.press("Escape", delay=150)
         stored = json.loads(page.evaluate(f"localStorage.getItem({SETTINGS_KEY!r})"))
-        assert stored == {"muted": False, "music": 5, "effects": 10, "language": "auto"}, stored
+        # What was set, and the controller options at their defaults.
+        assert {k: stored[k] for k in ("muted", "music", "effects", "language")} == {
+            "muted": False,
+            "music": 5,
+            "effects": 10,
+            "language": "auto",
+        }, stored
+        assert (stored["stick"], stored["turn"]) == ("aim", 5), stored
+        assert stored["bindings"]["PAUSE"] == ["START"], stored
         assert wait_until(page, lambda: not sound_off_showing(), 5), "unmuting did not show"
         browser.close()
 

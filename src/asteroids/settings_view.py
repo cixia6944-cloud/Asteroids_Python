@@ -25,7 +25,8 @@ PANEL = (8, 12, 30, 225)
 HEADING_HEIGHT = 96
 PADDING = 28
 
-BACK = len(ROWS)  # The index of the Back button, after the settings rows.
+CONTROLLER = len(ROWS)  # The row that opens the Controller screen, after the settings rows.
+BACK = CONTROLLER + 1  # The Back button.
 
 LEFT, RIGHT, MIDDLE = "left", "right", "middle"
 
@@ -43,12 +44,13 @@ class SettingsLayout:
     panel: pygame.Rect
     heading_center: tuple[int, int]
     rows: tuple[RowLayout, ...]
+    controller: pygame.Rect
     back: pygame.Rect
 
 
 def make_layout(screen_size: tuple[int, int]) -> SettingsLayout:
     width, height = screen_size
-    count = len(ROWS) + 1
+    count = len(ROWS) + 2
     panel_height = HEADING_HEIGHT + count * (SETTINGS_ROW_HEIGHT + SETTINGS_ROW_GAP) + PADDING
     panel = pygame.Rect(0, 0, SETTINGS_PANEL_WIDTH, panel_height)
     panel.center = (width // 2, height // 2)
@@ -65,15 +67,20 @@ def make_layout(screen_size: tuple[int, int]) -> SettingsLayout:
         left = pygame.Rect(0, 0, SETTINGS_ARROW_WIDTH, SETTINGS_ROW_HEIGHT)
         left.midright = (value.left, rect.centery)
         rows.append(RowLayout(rect, left, right, value))
-    back = rows[-1].rect.copy()
-    back.top += SETTINGS_ROW_HEIGHT + SETTINGS_ROW_GAP
-    return SettingsLayout(panel, (panel.centerx, panel.top + 48), tuple(rows), back)
+    step = SETTINGS_ROW_HEIGHT + SETTINGS_ROW_GAP
+    controller = rows[-1].rect.copy()
+    controller.top += step
+    back = controller.copy()
+    back.top += step
+    return SettingsLayout(panel, (panel.centerx, panel.top + 48), tuple(rows), controller, back)
 
 
 def hit(layout: SettingsLayout, pos: tuple[float, float]) -> tuple[int, str] | None:
     """Which row, and which part of it, a click or tap at `pos` landed on."""
     if layout.back.collidepoint(pos):
         return BACK, MIDDLE
+    if layout.controller.collidepoint(pos):
+        return CONTROLLER, MIDDLE
     for index, row in enumerate(layout.rows):
         if row.left.collidepoint(pos):
             return index, LEFT
@@ -112,6 +119,16 @@ def draw(
         words = settings.text(name, language, lambda key: t(language, key))
         value = fonts["label"].render(words, True, CYAN)
         screen.blit(value, value.get_rect(center=row.value.center))
+
+    _draw_frame(screen, layout.controller, selected == CONTROLLER)
+    label = fonts["label"].render(t(language, "settings.controller"), True, WHITE)
+    screen.blit(
+        label, label.get_rect(midleft=(layout.controller.left + 20, layout.controller.centery))
+    )
+    arrow = fonts["label"].render(">", True, CYAN)
+    screen.blit(
+        arrow, arrow.get_rect(midright=(layout.controller.right - 28, layout.controller.centery))
+    )
 
     _draw_frame(screen, layout.back, selected == BACK)
     back = fonts["label"].render(t(language, "settings.back"), True, WHITE)
