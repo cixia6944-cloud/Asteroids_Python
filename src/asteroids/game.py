@@ -1084,7 +1084,7 @@ class AsteroidsGame:
             self.bindings_slot,
             self.listening,
             self.bindings_message,
-            self.tr("bind.aim"),
+            self.tr("bind.aim" if self.settings.stick == AIM else "bind.classic"),
             hint,
             fonts,
             self.language,

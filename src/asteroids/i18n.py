@@ -98,6 +98,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "bind.hint_key": "Enter: change   Delete: clear   Esc: back",
         "bind.needs_one": "Every control keeps at least one button",
         "bind.aim": "Either stick points the ship",
+        "bind.classic": "Left stick turns, thrusts and shields",
     },
     "es": {
         "title.start": "CLIC O ENTER",
@@ -172,6 +173,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "bind.hint_key": "Enter: cambiar   Supr: borrar   Esc: atrás",
         "bind.needs_one": "Cada control conserva un botón",
         "bind.aim": "Los sticks apuntan la nave",
+        "bind.classic": "El stick izquierdo gira, acelera y protege",
     },
     "fr": {
         "title.start": "CLIC OU ENTRÉE",
@@ -246,6 +248,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "bind.hint_key": "Entrée : changer   Suppr : effacer   Échap : retour",
         "bind.needs_one": "Chaque contrôle garde un bouton",
         "bind.aim": "Les sticks orientent le vaisseau",
+        "bind.classic": "Le stick gauche tourne, pousse et protège",
     },
     "de": {
         "title.start": "KLICK ODER ENTER",
@@ -320,6 +323,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "bind.hint_key": "Enter: ändern   Entf: löschen   Esc: zurück",
         "bind.needs_one": "Jede Funktion behält eine Taste",
         "bind.aim": "Die Sticks richten das Schiff aus",
+        "bind.classic": "Linker Stick: drehen, Schub, Schild",
     },
     "pt": {
         "title.start": "CLIQUE OU ENTER",
@@ -394,6 +398,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "bind.hint_key": "Enter: mudar   Del: limpar   Esc: voltar",
         "bind.needs_one": "Cada controle mantém um botão",
         "bind.aim": "Os sticks apontam a nave",
+        "bind.classic": "O stick esquerdo gira, acelera e protege",
     },
 }
 

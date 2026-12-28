@@ -122,6 +122,7 @@ FITS = {
     "bind.hint_key": ("small_font", lambda g: g.bindings_layout.panel.width - 40),
     "bind.needs_one": ("small_font", lambda g: g.bindings_layout.panel.width - 40),
     "bind.aim": ("small_font", lambda g: g.bindings_layout.panel.width - 40),
+    "bind.classic": ("small_font", lambda g: g.bindings_layout.panel.width - 40),
 }
 
 
