@@ -162,6 +162,7 @@ class AsteroidsGame:
         # Which of the keyboard and the controller was used last, so the hints follow the player.
         self.last_device = "pad"
         self.poll_count = 0
+        self.pad_info: list[str] = []  # The ?padinfo readout, refreshed about once a second.
         self.pad_letter = 0  # The letter a controller is about to add to the initials.
         # Decorative pulsing and blinking hold still when the system asks for less motion.
         self.reduce_motion = prefers_reduced_motion()
@@ -1036,6 +1037,19 @@ class AsteroidsGame:
 
         if self.dev.enabled:
             self.draw_dev_info()
+        if self.dev.padinfo:
+            self.draw_pad_info()
+
+    def draw_pad_info(self):
+        """What the game sees of controllers, along the bottom, for the ?padinfo option."""
+        lines = [*self.pad_info, f"hints: {self.input_kind}; last used: {self.last_device}"]
+        height = 16 * len(lines) + 8
+        backing = pygame.Surface((WIDTH, height), pygame.SRCALPHA)
+        backing.fill((0, 0, 0, 200))
+        self.screen.blit(backing, (0, HEIGHT - height))
+        for number, line in enumerate(lines):
+            image = self.small_font.render(line, True, HIGHLIGHT)
+            self.screen.blit(image, (8, HEIGHT - height + 4 + 16 * number))
 
     def draw_pause(self):
         if self.input_kind == "pad":
@@ -1318,9 +1332,12 @@ class AsteroidsGame:
     def poll_controllers(self):
         """About once a second, look for a joystick that appeared (see Controllers.refresh)."""
         self.poll_count += 1
-        if self.poll_count % FPS == 0 and self.controllers.refresh():
-            self.splash_panel = self.make_splash_panel()  # Its hint says which controls.
-            self.held_keys.clear()
+        if self.poll_count % FPS == 0:
+            if self.controllers.refresh():
+                self.splash_panel = self.make_splash_panel()  # Its hint says which controls.
+                self.held_keys.clear()
+            if self.dev.padinfo:
+                self.pad_info = self.controllers.describe()
 
     async def run(self):
         while True:

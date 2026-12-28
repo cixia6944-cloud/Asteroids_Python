@@ -128,7 +128,7 @@ To try a level without playing up to it:
 uv run python src/main.py --level 4
 ```
 
-On the web, add `?level=4` to the page address. (`--touch` and `?touch` only show the touch buttons; they are not developer mode.) On the title screen Up and Down change the starting level. During play, N and B go to the next or previous level and I makes the ship invincible. Scores are not saved in this mode.
+On the web, add `?level=4` to the page address. (`--touch` and `?touch` only show the touch buttons, and `--padinfo` and `?padinfo` print what the game sees of game controllers along the bottom of the screen; neither is developer mode.) On the title screen Up and Down change the starting level. During play, N and B go to the next or previous level and I makes the ship invincible. Scores are not saved in this mode.
 
 ## Tests
 ```sh

@@ -90,3 +90,59 @@ def test_dev_keys_do_nothing_in_a_normal_game(game):
     press(game, pygame.K_i)
     assert game.state is State.PLAYING
     assert game.level.number == 1 and not game.invincible
+
+
+# ?padinfo
+
+
+def test_padinfo_is_read_from_the_address_and_the_arguments_and_is_not_developer_mode():
+    assert from_query("?padinfo") == DevOptions(padinfo=True)
+    assert from_query("?level=3&padinfo").padinfo and from_query("?level=3&padinfo").enabled
+    assert from_args(["--padinfo"]) == DevOptions(padinfo=True)
+    assert not from_query("?touch").padinfo and not from_args([]).padinfo
+
+
+def test_padinfo_draws_what_is_seen_and_nothing_without_it(game):
+    from asteroids.controllers import is_standard_shape
+
+    assert not game.dev.padinfo
+    game.draw()
+    plain = pygame.image.tobytes(game.screen, "RGBA")
+    game.dev.padinfo = True
+    game.pad_info = game.controllers.describe()
+    game.draw()
+    assert pygame.image.tobytes(game.screen, "RGBA") != plain
+    assert is_standard_shape(18, 4) and not is_standard_shape(18, 6)
+
+
+def test_describe_names_each_joystick_and_whether_it_is_used(monkeypatch):
+    from types import SimpleNamespace
+
+    from asteroids import controllers
+
+    class Pad:
+        def __init__(self, buttons, axes, name):
+            self.shape, self.name = (buttons, axes), name
+
+        def get_numbuttons(self):
+            return self.shape[0]
+
+        def get_numaxes(self):
+            return self.shape[1]
+
+        def get_name(self):
+            return self.name
+
+        def get_instance_id(self):
+            return 3
+
+    pads = [Pad(18, 4, "Xbox Wireless Controller"), Pad(6, 2, "Flight stick")]
+    monkeypatch.setattr(
+        controllers,
+        "joystick",
+        SimpleNamespace(init=lambda: None, get_count=lambda: 2, Joystick=lambda i: pads[i]),
+    )
+    text = "\n".join(controllers.Controllers().describe())
+    assert "listed by the browser: 2" in text
+    assert "Xbox Wireless Controller b18 a4 used" in text
+    assert "Flight stick b6 a2 ignored" in text

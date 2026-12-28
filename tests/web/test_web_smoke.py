@@ -517,7 +517,8 @@ FAKE_GAMEPAD = """
   const pad = {
     id: 'Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)',
     index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0],
-    buttons: Array.from({length: 17}, () => ({pressed: false, touched: false, value: 0})),
+    // 18, as Chrome reports an Xbox Wireless controller (measured): the standard 17 and Share.
+    buttons: Array.from({length: 18}, () => ({pressed: false, touched: false, value: 0})),
   };
   let plugged = false;
   navigator.getGamepads = () => [plugged ? pad : null, null, null, null];
