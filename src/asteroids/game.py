@@ -38,8 +38,6 @@ from asteroids.constants import (
     SOUNDTRACK_FADE_IN_TIME,
     SOUNDTRACK_FADE_OUT_TIME,
     SPLASH_SIZE,
-    START_PROMPT,
-    START_PROMPT_TOUCH,
     STEP_JITTER_MS,
     STEP_MS,
     TOUCH_TAP_DISTANCE,
@@ -49,6 +47,7 @@ from asteroids.dev import DevOptions, clamp_level
 from asteroids.entities.asteroid import Asteroid
 from asteroids.entities.ship import Ship
 from asteroids.entities.sprite import Sprite
+from asteroids.i18n import resolve, system_language, t
 from asteroids.levels import BREAKS_INTO, LARGE, SIZES, AsteroidSize, level
 from asteroids.motion import prefers_reduced_motion
 from asteroids.scores import INITIALS_LENGTH, Entry, Scoreboard, default_storage
@@ -100,6 +99,11 @@ class AsteroidsGame:
     ):
         pygame.init()
         self.dev = dev or DevOptions()
+        # Settings come first: the language decides the words on the title panel built below.
+        self.settings_storage = settings_storage or default_storage(SETTINGS_KEY)
+        self.settings: Settings = load_settings(self.settings_storage)
+        self.system_language = system_language()
+        self.language = resolve(self.settings.language, self.system_language)
         self.first_level = self.dev.start_level
         self.invincible = False
         self.screen: Surface = pygame.display.set_mode((WIDTH, HEIGHT), 0, 32)
@@ -151,8 +155,6 @@ class AsteroidsGame:
         self.unsimulated_ms = 0.0
 
         pygame.mixer.music.load(self.assets.soundtrack_path)
-        self.settings_storage = settings_storage or default_storage(SETTINGS_KEY)
-        self.settings: Settings = load_settings(self.settings_storage)
         self.apply_settings()
         self.scoreboard = scoreboard or Scoreboard(default_storage())
         # The high score just set, while its initials are being typed.
@@ -340,9 +342,17 @@ class AsteroidsGame:
     def muted(self) -> bool:
         return self.settings.muted
 
+    def tr(self, key: str, **values: object) -> str:
+        """A piece of text in the language in use."""
+        return t(self.language, key, **values)
+
     def apply_settings(self):
         """Hand the settings to the things they change. Call after every change."""
         self.assets.set_volumes(self.settings.music_volume, self.settings.effects_volume)
+        language = resolve(self.settings.language, self.system_language)
+        if language != self.language:
+            self.language = language
+            self.splash_panel = self.make_splash_panel()  # Its hint is part of the picture.
 
     def change_setting(self, name: str, step: int, wrap: bool = False):
         self.settings.adjust(name, step, wrap)
@@ -736,30 +746,35 @@ class AsteroidsGame:
     def draw_pause(self):
         if not self.touch_enabled:
             self.draw_message(
-                "PAUSED",
-                "Press P to resume",
-                "Press S for settings",
-                "Press Q to quit (score not saved)",
+                self.tr("pause.title"),
+                self.tr("pause.press_resume"),
+                self.tr("pause.press_settings"),
+                self.tr("pause.press_quit"),
             )
             return
-        self.draw_message("PAUSED", "Tap to resume")
+        self.draw_message(self.tr("pause.title"), self.tr("pause.tap_resume"))
         for rect, label in (
-            (self.quit_rect, "QUIT  (score not saved)"),
-            (self.pause_settings_rect, "SETTINGS"),
+            (self.quit_rect, self.tr("pause.quit_button")),
+            (self.pause_settings_rect, self.tr("pause.settings_button")),
         ):
             pygame.draw.rect(self.screen, (*CYAN, 255), rect, width=2, border_radius=12)
             self.draw_centered(self.font, label, rect.centery, WHITE)
 
     def draw_settings_button(self):
         pygame.draw.rect(self.screen, (*CYAN, 255), self.settings_rect, width=2, border_radius=12)
-        label = "SETTINGS" if self.touch_enabled else "SETTINGS  (S)"
+        label = self.tr("title.settings_touch" if self.touch_enabled else "title.settings")
         self.draw_centered(self.small_font, label, self.settings_rect.centery, WHITE)
 
     def draw_settings(self):
         self.screen.blit(self.shade, (0, 0))
         fonts = {"large": self.large_font, "label": self.label_font}
         settings_view.draw(
-            self.screen, self.settings_layout, self.settings, self.settings_row, fonts
+            self.screen,
+            self.settings_layout,
+            self.settings,
+            self.settings_row,
+            fonts,
+            self.language,
         )
 
     def draw_touch_controls(self):
@@ -796,7 +811,7 @@ class AsteroidsGame:
 
     def draw_shield_meter(self):
         """A charge bar along the bottom left."""
-        label = self.small_font.render("Shield", True, WHITE)
+        label = self.small_font.render(self.tr("hud.shield"), True, WHITE)
         middle = HEIGHT - HUD_MARGIN_Y - 8
         self.screen.blit(label, label.get_rect(midleft=(HUD_MARGIN_X, middle)))
         meter = pygame.Rect(HUD_MARGIN_X + label.get_width() + 12, middle - 4, 100, 8)
@@ -809,7 +824,9 @@ class AsteroidsGame:
     def draw_hud(self):
         """Lives, level and score along the top, drawn over the sprites."""
         right = WIDTH - HUD_MARGIN_X
-        for row, (lives, score) in enumerate((("Lives", "Score"), (self.lives, self.score))):
+        for row, (lives, score) in enumerate(
+            ((self.tr("hud.lives"), self.tr("hud.score")), (self.lives, self.score))
+        ):
             y = HUD_MARGIN_Y + row * 22
             text = self.font.render(str(lives), True, WHITE)
             self.screen.blit(text, (HUD_MARGIN_X, y))
@@ -817,12 +834,12 @@ class AsteroidsGame:
             self.screen.blit(text, text.get_rect(topright=(right, y)))
 
         if self.state is not State.TITLE:
-            text = self.font.render(f"Level {self.level.number}", True, WHITE)
+            text = self.font.render(self.tr("hud.level", level=self.level.number), True, WHITE)
             self.screen.blit(text, text.get_rect(midtop=(WIDTH // 2, HUD_MARGIN_Y)))
             if self.shield_unlocked:
                 self.draw_shield_meter()
         if self.muted:
-            text = self.small_font.render("Sound off (M)", True, WHITE)
+            text = self.small_font.render(self.tr("hud.sound_off"), True, WHITE)
             corner = (right, HEIGHT - HUD_MARGIN_Y)
             self.screen.blit(text, text.get_rect(bottomright=corner))
 
@@ -831,16 +848,19 @@ class AsteroidsGame:
         fresh = EXTRA_LIFE_CUE_STEPS - self.extra_life_steps < 40
         if fresh and not self.reduce_motion and (self.extra_life_steps // 6) % 2:
             return
-        self.draw_centered(self.label_font, "EXTRA LIFE", 70, HIGHLIGHT)
+        self.draw_centered(self.label_font, self.tr("play.extra_life"), 70, HIGHLIGHT)
 
     def draw_banner(self):
         number = self.level.number
-        self.draw_centered(self.large_font, f"LEVEL {number}", 180, TITLE_COLOR)
+        self.draw_centered(self.large_font, self.tr("banner.level", level=number), 180, TITLE_COLOR)
         if self.cleared_bonus:
-            self.draw_centered(self.font, f"Level clear  +{self.cleared_bonus}", 225, CYAN)
+            clear = self.tr("banner.clear", bonus=self.cleared_bonus)
+            self.draw_centered(self.font, clear, 225, CYAN)
         if number == SHIELD_FROM_LEVEL:
-            how = "hold the shield button" if self.touch_enabled else "hold Down"
-            self.draw_centered(self.font, f"Shield online: {how}", 255, HIGHLIGHT)
+            how = self.tr(
+                "banner.shield_how_touch" if self.touch_enabled else "banner.shield_how_key"
+            )
+            self.draw_centered(self.font, self.tr("banner.shield", how=how), 255, HIGHLIGHT)
 
     def make_splash_panel(self) -> Surface:
         """The parts of the title screen that don't change."""
@@ -867,10 +887,7 @@ class AsteroidsGame:
         panel.blit(glow, glow.get_rect(center=center))
         panel.blit(title, title.get_rect(center=center))
 
-        if self.touch_enabled:
-            hint = "Tap the arrows to choose a ship"
-        else:
-            hint = "Left/Right: ship   Space: fire   P: pause   M: mute"
+        hint = self.tr("title.hint_touch" if self.touch_enabled else "title.hint")
         text = self.small_font.render(hint, True, (150, 175, 210))
         panel.blit(text, text.get_rect(center=(area.centerx, area.height - 22)))
         return panel
@@ -882,7 +899,7 @@ class AsteroidsGame:
         self.screen.blit(ship, ship.get_rect(center=(WIDTH // 2, middle)))
         self.draw_centered(self.label_font, f"<   {self.ship_name.upper()}   >", middle + 60, CYAN)
         # The prompt breathes slowly to draw the eye.
-        words = START_PROMPT_TOUCH if self.touch_enabled else START_PROMPT
+        words = self.tr("title.start_touch" if self.touch_enabled else "title.start")
         prompt = self.label_font.render(words, True, TITLE_COLOR)
         prompt.set_alpha(255 if self.reduce_motion else 175 + int(80 * math.sin(self.time / 20)))
         self.screen.blit(prompt, prompt.get_rect(center=(WIDTH // 2, middle + 100)))
@@ -890,23 +907,25 @@ class AsteroidsGame:
     def draw_game_over(self):
         if self.new_entry:
             typed = self.new_entry.initials.ljust(INITIALS_LENGTH, "_")
+            reached = self.tr("over.reached", score=self.score, level=self.level.number)
+            save = "over.save_touch" if self.touch_enabled else "over.save_key"
             self.draw_message(
-                "NEW HIGH SCORE",
-                f"Score: {self.score}   Level: {self.level.number}",
-                f"Initials: {' '.join(typed)}",
-                "Tap or press Enter to save" if self.touch_enabled else "Press Enter to save",
+                self.tr("over.new_high"),
+                reached,
+                self.tr("over.initials", initials=" ".join(typed)),
+                self.tr(save),
             )
         else:
-            reached = f"Score: {self.score}   Level: {self.level.number}"
-            leave = "Tap or press Enter" if self.touch_enabled else "Click or press Enter"
-            self.draw_message("GAME OVER", reached, leave)
+            reached = self.tr("over.reached", score=self.score, level=self.level.number)
+            leave = self.tr("over.leave_touch" if self.touch_enabled else "over.leave_key")
+            self.draw_message(self.tr("over.title"), reached, leave)
         self.draw_scores(400)
 
     def draw_scores(self, top: int):
         """Draw the high score table, if there is one, starting at the given height."""
         if not self.scoreboard.entries:
             return
-        self.draw_centered(self.font, "HIGH SCORES", top, WHITE)
+        self.draw_centered(self.font, self.tr("scores.title"), top, WHITE)
         for rank, entry in enumerate(self.scoreboard.entries, start=1):
             color = HIGHLIGHT if entry is self.last_entry else WHITE
             y = top + 6 + rank * 21
